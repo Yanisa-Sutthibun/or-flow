@@ -877,7 +877,9 @@ def _band_halfwidth(eff):
     ทุกกลุ่มครอบ ~5-6 ใน 10 เคสสม่ำเสมอ — ดีกว่า ±30 คงที่ที่ครอบเคสสั้นเกินจริง (88%)
     แต่เคสยาวผิดบ่อยกว่าถูก (22-39%)
     📌 21 พ.ย. 2026 : วัดใหม่กับแบบจำลองหลักตัวปัจจุบัน (thesis_ML_v4 ชุดทดสอบ ก.ค. ถึง พ.ย. 2569 n=1,533) ขั้นเดิมครอบ 74.6%
-    (<60 น. 79% · 60–120 76% · 120–240 64% · >240 57%) ข้อความบนจอจึงเปลี่ยนเป็น "ราว 7 ใน 10 เคส" ขั้นบันไดไม่เปลี่ยน"""
+    (<60 น. 79% · 60–120 76% · 120–240 64% · >240 57%) ข้อความบนจอจึงเปลี่ยนเป็น "ราว 7 ใน 10 เคส" ขั้นบันไดไม่เปลี่ยน
+    📌 29 พ.ย. 2026 : แบบจำลองหลักเทรนเฉพาะ พ.ศ. 2565-2567 (ขอบเขต IRB) วัดใหม่บนชุดทดสอบปี 2567 (สูตรเดียวกันเทรน 65-66 n=3,803)
+    ครอบ 73.5% (<60 น. 78% · 60–120 78% · 120–240 62% · >240 52%) ข้อความยังเป็น ราว 7 ใน 10 เคส"""
     e = int(eff)
     return 15 if e < 60 else 30 if e < 120 else 45 if e < 240 else 60
 
@@ -1225,11 +1227,11 @@ def _callnext_short(c, eff, tov_map, call_info=None, has_next=True):
         #    เดิมยังขึ้น "คิวถัดไปมารอ ~HH:MM" ทั้งที่ไม่มีใครให้เรียก → ตัดท่อนนั้นออก
         return (f'ออกห้อง ~{lo}-{hi}',
                 f'ออกห้อง ~{lo}-{hi} น. (ช่วง ±{_hw} นาที กว้างตามความยาวเคส : '
-                f'จากเคสทดสอบ ก.ค. ถึง พ.ย. 2569 ครอบราว 7 ใน 10 เคส) · '
+                f'จากเคสทดสอบปี 2567 ครอบราว 7 ใน 10 เคส) · '
                 f'ช่วงมั่นใจ 90% ของเคสนี้ดูในปุ่มแก้เวลา')
     short = f'ออกห้อง ~{lo}-{hi} · {_cn_html}'
     full = (f'ออกห้อง ~{lo}-{hi} น. (ช่วง ±{_hw} นาที กว้างตามความยาวเคส : '
-            f'จากเคสทดสอบ ก.ค. ถึง พ.ย. 2569 ครอบราว 7 ใน 10 เคส) · '
+            f'จากเคสทดสอบปี 2567 ครอบราว 7 ใน 10 เคส) · '
             f'{_cn_full} · ช่วงมั่นใจ 90% ของเคสนี้ดูในปุ่มแก้เวลา')
     return short, full
 
@@ -1361,7 +1363,9 @@ def _time_static(c, disp, eff, elapsed, now, tov_map=None):
     if disp == 'discharged':
         dc = c.get('time_discharged')
         _m = (f'จำหน่าย {dc.strftime("%H:%M")} น.'
-              if (dc is not None and hasattr(dc, 'hour')) else 'ยังไม่บันทึกเวลา')
+              if (dc is not None and hasattr(dc, 'hour'))
+              else ('จำหน่ายอัตโนมัติ (เสร็จเกิน 3 ชม.)' if c.get('auto_discharged')
+                    else 'ยังไม่บันทึกเวลา'))
         return _m, f'ใช้ห้องจริง {_dur_str(elapsed)}' if elapsed else '', ''
     if disp in ('in_or', 'overrun'):
         _short, _full = _callnext_short(c, eff, tov_map)
@@ -1949,23 +1953,13 @@ def _render_row(idx, c, disp, eff, elapsed, now, R, busy_rooms,
             if st.button("รับเข้า", key=f"tb_a_{K}", width='stretch'):
                 do_arrive(idx)
         elif disp == 'holding_pre' and _scope is None:
+            # 🔁 29 พ.ย. 2026 (มุคกี้สั่ง : ลดการกด): เลิกปุ่ม "ห้องไม่ว่าง" · ห้องยังมีเคสที่ลืมกดเสร็จ
+            #    กดเข้าห้องได้เลย ระบบกดเสร็จเคสเดิมให้ (main_or_pages.auto_finish_room)
             _busy = R in busy_rooms
-            if st.button("ห้องไม่ว่าง" if _busy else "เข้าห้อง", key=f"tb_e_{K}",
-                         type="secondary" if _busy else "primary",
-                         width='stretch', disabled=_busy,
-                         help=("ห้องนี้มีเคสกำลังผ่าอยู่ : ต้องกด เสร็จ "
-                               "ที่เคสนั้นก่อนจึงเข้าห้องได้" if _busy else None)):
-                if R in busy_rooms:
-                    # 🔇 หมายเหตุ: กิ่งนี้ปกติกดไม่ถึง เพราะปุ่มถูก disabled=_busy
-                    # ไว้แล้วด้านบน — คงไว้เป็น defense-in-depth เผื่อ guard เปลี่ยน
-                    try:
-                        from main_or_pages import _toast_err_sound
-                        _toast_err_sound()
-                    except Exception:
-                        pass
-                    st.warning("ห้องนี้มีเคสกำลังผ่าอยู่")
-                else:
-                    do_enter(idx, R)
+            if st.button("เข้าห้อง", key=f"tb_e_{K}", type="primary", width='stretch',
+                         help=("ห้องนี้ยังมีเคสที่ยังไม่กดเสร็จ : กดเข้าห้องแล้ว "
+                               "ระบบจะกดเสร็จเคสเดิมให้เอง" if _busy else None)):
+                do_enter(idx, R)
         elif disp in ('in_or', 'overrun') and _own:
             # 🧹 23 พ.ย. 2026 (มุคกี้สั่ง): ปุ่มเสร็จปุ่มเดียว กดครั้งเดียวจบ ไม่ต้องเลือกปลายทาง
             #    (ให้รู้ว่าผ่าเสร็จแล้วก่อน ผู้ป่วยไปไหนต่อ จอรับ-ส่งรู้เอง) · ลงกลุ่มรอจำหน่ายเหมือนเดิม

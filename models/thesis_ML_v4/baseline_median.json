@@ -1,91 +1,91 @@
 {
- "definition": "มัธยฐาน room_duration_min ของ proc_group จากชุดเทรน; กลุ่มที่ไม่มีใช้มัธยฐานรวม",
- "n_train": 19911,
+ "definition": "มัธยฐาน room_duration_min ของ proc_group จากชุดเทรน 2565-2566 วัดบน 2567; กลุ่มที่ไม่มีใช้มัธยฐานรวม",
+ "n_train": 7973,
  "global_median": 65,
  "per_proc_group": {
   "Anorectal": {
-   "median": 45,
-   "n": 645
+   "median": 50,
+   "n": 204
   },
   "Blepharoplasty": {
-   "median": 90,
-   "n": 279
+   "median": 105,
+   "n": 67
   },
   "Breast": {
-   "median": 105,
-   "n": 870
+   "median": 115,
+   "n": 314
   },
   "Central_line": {
    "median": 40,
-   "n": 1529
+   "n": 663
   },
   "Cystoscopy_URO": {
    "median": 20,
-   "n": 2913
+   "n": 1079
   },
   "ENT": {
-   "median": 90,
-   "n": 1190
+   "median": 98,
+   "n": 472
   },
   "Endoscopy_GI": {
    "median": 45,
-   "n": 1567
+   "n": 717
   },
   "Fracture_fixation": {
-   "median": 90,
-   "n": 119
+   "median": 105,
+   "n": 41
   },
   "GI_abdominal": {
-   "median": 170,
-   "n": 870
+   "median": 165,
+   "n": 363
   },
   "Hepatobiliary": {
-   "median": 145,
-   "n": 606
+   "median": 155,
+   "n": 204
   },
   "Neuro_cranial": {
-   "median": 195,
-   "n": 510
+   "median": 200,
+   "n": 184
   },
   "Other": {
-   "median": 115,
-   "n": 488
+   "median": 110,
+   "n": 196
   },
   "Skin_softtissue": {
-   "median": 60,
-   "n": 1695
+   "median": 65,
+   "n": 628
   },
   "Spine": {
-   "median": 195,
-   "n": 799
+   "median": 190,
+   "n": 266
   },
   "Thyroid_neck": {
-   "median": 135,
-   "n": 563
+   "median": 125,
+   "n": 315
   },
   "Tracheostomy": {
    "median": 60,
-   "n": 415
+   "n": 147
   },
   "Uro_other": {
-   "median": 75,
-   "n": 628
+   "median": 80,
+   "n": 241
   },
   "Vascular_access": {
    "median": 60,
-   "n": 2839
+   "n": 1462
   },
   "Vascular_interv": {
-   "median": 60,
-   "n": 1386
+   "median": 65,
+   "n": 410
   }
  },
  "retro_metrics": {
-  "n_test": 1533,
-  "MAE": 39.3,
-  "RMSE": 65.4,
-  "R2": 0.3,
-  "within_15min": 41.2,
-  "within_30min": 62.4
+  "n_test": 3803,
+  "MAE": 41.3,
+  "RMSE": 74.6,
+  "R2": 0.322,
+  "within_15min": 45.0,
+  "within_30min": 62.0
  }
 }

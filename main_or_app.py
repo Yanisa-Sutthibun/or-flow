@@ -239,7 +239,8 @@ def render_system_status():
                 f'({_th_date(_tr[0])} ถึง {_th_date(_tr[1])})<br>'
                 f'MAE {_mt.get("MAE", "-")} นาที · R² {_mt.get("R2", "-")} · '
                 f'±30 นาที {_mt.get("within_30min", "-")}% '
-                f'(ทดสอบ {int(_m2.get("n_test", 0)):,} เคส {_th_date(_te[0])} ถึง {_th_date(_te[1])})<br>'
+                f'({"วัดผลด้วยสูตรเดียวกันที่เทรน 2565-2566 : " if _m2.get("metrics_note") else ""}'
+                f'ทดสอบ {int(_m2.get("n_test", 0)):,} เคส {_th_date(_te[0])} ถึง {_th_date(_te[1])})<br>'
                 f'ช่วงทำนาย 90% คาลิเบรตจากชุดทดสอบ · ถ้าตัวหลักใช้ไม่ได้ ระบบใช้แบบจำลองสำรอง แล้วจึงใช้ค่ากลางจากฐานข้อมูล'
                 f'</p></div>',
                 unsafe_allow_html=True,

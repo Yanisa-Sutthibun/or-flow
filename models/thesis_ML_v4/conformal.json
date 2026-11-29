@@ -1,98 +1,113 @@
 {
  "global": {
-  "q50": 12.5391845703125,
-  "q80": 32.070002746582055,
-  "q90": 54.53950195312499
+  "q50": 13.580558776855469,
+  "q80": 36.21536865234378,
+  "q90": 59.33534545898439
  },
  "per_proc_group_q90": {
-  "Anorectal": 16.0,
-  "Blepharoplasty": 47.1,
-  "Breast": 59.1,
-  "Central_line": 17.5,
-  "Cystoscopy_URO": 29.4,
-  "ENT": 55.1,
-  "Endoscopy_GI": 29.2,
-  "GI_abdominal": 112.4,
-  "Hepatobiliary": 69.5,
-  "Neuro_cranial": 87.5,
-  "Other": 119.3,
-  "Skin_softtissue": 72.0,
-  "Spine": 79.4,
-  "Uro_other": 62.5,
-  "Vascular_access": 31.3,
-  "Vascular_interv": 49.3
+  "Anorectal": 25.7,
+  "Blepharoplasty": 58.1,
+  "Breast": 76.6,
+  "Central_line": 21.0,
+  "Cystoscopy_URO": 29.3,
+  "ENT": 66.7,
+  "Endoscopy_GI": 45.3,
+  "Fracture_fixation": 119.9,
+  "GI_abdominal": 119.1,
+  "Hepatobiliary": 161.4,
+  "Neuro_cranial": 129.3,
+  "Other": 138.8,
+  "Skin_softtissue": 60.4,
+  "Spine": 70.3,
+  "Thyroid_neck": 46.8,
+  "Tracheostomy": 24.5,
+  "Uro_other": 57.5,
+  "Vascular_access": 34.2,
+  "Vascular_interv": 55.1
  },
- "n_calib": 1533,
+ "n_calib": 3803,
  "per_proc_group_logq": {
   "Anorectal": [
-   -0.3904,
-   0.2526
+   -0.6343,
+   0.3684
   ],
   "Blepharoplasty": [
-   -0.5884,
-   0.5033
+   -0.4641,
+   0.6208
   ],
   "Breast": [
-   -0.4804,
-   0.4507
+   -0.7393,
+   0.4904
   ],
   "Central_line": [
-   -0.4865,
-   0.3764
+   -0.545,
+   0.3936
   ],
   "Cystoscopy_URO": [
-   -0.5789,
-   0.6584
+   -0.5676,
+   0.6179
   ],
   "ENT": [
-   -0.7052,
-   0.5954
+   -0.6347,
+   0.4585
   ],
   "Endoscopy_GI": [
-   -0.5248,
-   0.4903
+   -0.6188,
+   0.8669
+  ],
+  "Fracture_fixation": [
+   -0.9223,
+   0.6553
   ],
   "GI_abdominal": [
-   -0.6089,
-   0.4913
+   -0.5885,
+   0.5269
   ],
   "Hepatobiliary": [
-   -0.6174,
-   0.3709
+   -0.6734,
+   0.4953
   ],
   "Neuro_cranial": [
-   -0.393,
-   0.3749
+   -0.6796,
+   0.46
   ],
   "Other": [
-   -0.7171,
-   1.1379
+   -0.6184,
+   0.645
   ],
   "Skin_softtissue": [
-   -0.7429,
-   0.7798
+   -0.7316,
+   0.9051
   ],
   "Spine": [
-   -0.2609,
-   0.362
+   -0.3499,
+   0.3465
+  ],
+  "Thyroid_neck": [
+   -0.6554,
+   0.3058
+  ],
+  "Tracheostomy": [
+   -0.4762,
+   0.3496
   ],
   "Uro_other": [
-   -0.3186,
-   0.6347
+   -0.5221,
+   0.45
   ],
   "Vascular_access": [
-   -0.5436,
-   0.3256
+   -0.455,
+   0.3113
   ],
   "Vascular_interv": [
-   -0.5456,
-   0.5239
+   -0.7553,
+   0.3785
   ]
  },
  "global_logq": [
-  -0.577,
-  0.5651
+  -0.633,
+  0.5365
  ],
- "coverage_test_logq": 0.893,
- "note": "ช่วง 90% = pred×exp(q05) ถึง pred×exp(q95) ของ log(เวลาจริง/ค่าทำนาย) ต่อกลุ่มหัตถการ คาลิเบรตจากชุดทดสอบ 2026-07-01 เป็นต้นไป"
+ "coverage_test_logq": 0.895,
+ "note": "ช่วง 90% = pred×exp(q05) ถึง pred×exp(q95) ของ log(เวลาจริง/ค่าทำนาย) ต่อกลุ่มหัตถการ คาลิเบรตจากชุดทดสอบ พ.ศ. 2567 (แบบจำลองเทรน 2565-2566)"
 }

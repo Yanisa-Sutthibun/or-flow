@@ -1339,6 +1339,49 @@ def test_upload_keeps_hn_hash_through_masking():
     assert 'procnote' not in masked[0]
 
 
+
+# ═══════════════ 16. ลดการกด (มุคกี้สั่ง 29 พ.ย. 2026) ═══════════════
+
+_RID = (lambda c: c.get('or_room_assigned') or c.get('room'))
+
+
+def test_auto_finish_room_closes_forgotten_case_same_room_only():
+    """กดเข้าห้องเคสใหม่ ขณะห้องยังมีเคสที่ลืมกดเสร็จ → ระบบกดเสร็จเคสเดิมให้ · ห้องอื่นไม่แตะ"""
+    _fresh_state()
+    old = _case(id='A', time_entered_or=P._now() - timedelta(minutes=90))
+    other = _case(id='B', room=92, or_room_assigned=92, time_entered_or=P._now() - timedelta(minutes=30))
+    new = _case(id='C', status='holding_pre', or_room_assigned=None)
+    cases = [old, other, new]
+    assert P.auto_finish_room(cases, 2, 91, _RID) == 1
+    assert old['status'] == 'holding_post' and old.get('auto_finished') is True
+    assert old['time_exited_or'] is not None and 85 <= old['actual_duration_min'] <= 95
+    assert other['status'] == 'in_or' and 'auto_finished' not in other
+    assert new['status'] == 'holding_pre'
+
+
+def test_auto_finish_room_noop_when_room_free():
+    _fresh_state()
+    cases = [_case(id='A', status='holding_post'), _case(id='C', status='holding_pre')]
+    assert P.auto_finish_room(cases, 1, 91, _RID) == 0
+    assert P.auto_finish_room(cases, 1, None, _RID) == 0
+
+
+def test_auto_discharge_after_3_hours_without_fake_time():
+    """เสร็จแล้วค้างเกิน 3 ชม. → จำหน่ายเอง ไม่ใส่เวลาจำหน่าย · ยังไม่ถึง 3 ชม. หรือยังผ่าอยู่ไม่แตะ"""
+    _fresh_state()
+    now = P._now()
+    late = _case(id='A', status='holding_post', time_exited_or=now - timedelta(hours=3, minutes=5))
+    rec = _case(id='B', status='recovery', time_exited_or=now - timedelta(hours=4))
+    fresh = _case(id='C', status='holding_post', time_exited_or=now - timedelta(hours=2))
+    inor = _case(id='D', status='in_or', time_entered_or=now - timedelta(hours=5))
+    noexit = _case(id='E', status='holding_post', time_exited_or=None)
+    out = P.apply_auto_discharge([late, rec, fresh, inor, noexit], now=now)
+    assert {c['id'] for c in out} == {'A', 'B'}
+    for c in (late, rec):
+        assert c['status'] == 'discharged' and c['time_discharged'] is None and c['auto_discharged'] is True
+    assert fresh['status'] == 'holding_post' and inor['status'] == 'in_or' and noexit['status'] == 'holding_post'
+    assert P.apply_auto_discharge([late, rec], now=now) == []      # รันซ้ำไม่ทำซ้ำ
+
 # ═════════════════════════════ runner ═════════════════════════════
 
 def _run_all():

@@ -366,6 +366,51 @@ def apply_finish(cases, idx, R, dest):
     return True
 
 
+def auto_finish_room(cases, idx, R, rid):
+    """🔁 29 พ.ย. 2026 (มุคกี้สั่ง : ลดการกด): ก่อนเคส idx เข้าห้อง R ถ้ายังมีเคสอื่นในห้อง R
+    สถานะกำลังผ่า (ลืมกดเสร็จ) ให้กดเสร็จแทนผ่าน apply_finish (side effect ครบ : ห้อง ตัวนับ log วิจัย)
+    เวลาออกห้องของเคสเดิม = เวลาที่เคสใหม่เข้า (ประมาณ) ติดธง auto_finished ไว้ให้รู้ว่าระบบปิดเอง
+    เวลาผ่าตัดจริงที่ใช้วิเคราะห์มาจากไฟล์ intraop ไม่ใช่จากปุ่ม · คืนจำนวนเคสที่ปิดให้"""
+    if not R:
+        return 0
+    n = 0
+    for j, c in enumerate(cases):
+        if j != idx and c.get('status') == 'in_or' and rid(c) == R:
+            c['auto_finished'] = True
+            if apply_finish(cases, j, R, 'ห้องรับ-ส่ง'):
+                n += 1
+            else:
+                c.pop('auto_finished', None)
+    return n
+
+
+AUTO_DISCHARGE_HOURS = 3      # 🧹 29 พ.ย. 2026 (มุคกี้เคาะ): เสร็จแล้วค้างเกิน 3 ชั่วโมง = จำหน่ายเอง
+
+
+def apply_auto_discharge(cases, now=None, hours=AUTO_DISCHARGE_HOURS):
+    """🧹 29 พ.ย. 2026 (มุคกี้สั่ง : ลดการกด): เคสที่กดเสร็จแล้ว (รอจำหน่าย) ค้างเกิน hours ชั่วโมง
+    นับจากเวลาออกห้อง → ย้ายเป็นจำหน่ายให้เอง · ไม่ใส่เวลาจำหน่าย (ไม่รู้เวลาจริง ไม่ให้ wait_post เพี้ยน)
+    ติดธง auto_discharged · คืน list เคสที่เปลี่ยน (ผู้เรียก mark dirty เพื่อเซฟขึ้นบอร์ดกลาง)"""
+    now = now or _now()
+    out = []
+    for c in cases:
+        if c.get('status') not in ('holding_post', 'recovery'):
+            continue
+        ex = c.get('time_exited_or')
+        if ex is None or not hasattr(ex, 'hour'):
+            continue
+        try:
+            if (now - ex).total_seconds() < hours * 3600:
+                continue
+        except TypeError:      # naive กับ aware ปนกัน : ข้ามดีกว่าเดา
+            continue
+        c['status'] = 'discharged'
+        c['time_discharged'] = None
+        c['auto_discharged'] = True
+        out.append(c)
+    return out
+
+
 def apply_edit_entered(c, new_t, now=None):
     """🕒 15 พ.ย. 2026 (มุกกี้สั่ง): แก้เวลาเข้าห้องเมื่อกดปุ่มช้ากว่าความจริง
     new_t = datetime.time (ชั่วโมง:นาที ของวันเดียวกับที่กดเข้าห้อง)
@@ -1849,11 +1894,12 @@ _TUT_PROD = [
      'ระบบจะบันทึกเวลาและเริ่มจับเวลารอให้เอง', {'st': ('not_arrived',), 'btn': 'รับเข้า'}),
     ('ปุ่ม เข้าห้อง',
      'เมื่อนำผู้ป่วยเข้าห้องผ่าตัด ให้กดปุ่ม เข้าห้อง ระบบจะเริ่มนับเวลาเทียบกับเวลาที่แบบจำลองทำนาย '
-     'ถ้าห้องนั้นยังมีเคสผ่าตัดอยู่ ปุ่มจะขึ้นว่า ห้องไม่ว่าง และกดไม่ได้',
+     'ถ้าห้องนั้นยังมีเคสที่ลืมกดเสร็จ ระบบจะกดเสร็จเคสเดิมให้เอง',
      {'st': ('holding_pre',), 'btn': 'เข้าห้อง'}),
     (_TUT_TOUR[6][0], _TUT_TOUR[6][1], {'head': 'ระยะผ่าตัด'}),
     ('ปุ่ม เสร็จ',
-     'เมื่อผ่าตัดเสร็จและผู้ป่วยออกจากห้องแล้ว ให้กดปุ่ม เสร็จ ครั้งเดียว เคสจะย้ายลงไปช่วง หลังผ่าตัด',
+     'เมื่อผ่าตัดเสร็จและผู้ป่วยออกจากห้องแล้ว ให้กดปุ่ม เสร็จ ครั้งเดียว เคสจะย้ายลงไปช่วง หลังผ่าตัด '
+     'ถ้าไม่ได้กดจำหน่าย ระบบจะจำหน่ายให้เองเมื่อเสร็จเกิน 3 ชั่วโมง',
      {'st': ('in_or',), 'btn': 'เสร็จ'}),
     (_TUT_TOUR[7][0], _TUT_TOUR[7][1].split('ต่อจากนี้')[0].strip(), {'head': 'หลังผ่าตัด'}),
     ('ปุ่ม ✏️ ท้ายแถว',
@@ -2638,11 +2684,11 @@ def _board_body():
             "---\n"
             "**ตัวเลขใต้ค่าทำนาย อ่านอย่างไร**\n\n"
             "1. **จาก N เคส** — แบบจำลองทำนายโดยอ้างอิงเคสหัตถการใกล้เคียง"
-            "จำนวนกี่เคสในข้อมูลที่ใช้พัฒนา (พ.ศ. 2564 ถึง มิ.ย. 2569) ยิ่งมากยิ่งหนักแน่น · "
+            "จำนวนกี่เคสในข้อมูลที่ใช้พัฒนา (พ.ศ. 2565-2567) ยิ่งมากยิ่งหนักแน่น · "
             "*ไม่มีเคสใกล้เคียง* = ทำนายจากค่ากลาง ควรตรวจสอบและปรับด้วย ✏️\n"
             "2. **ช่วง 90%** (เช่น ช่วง 29–98 น.) — เคสลักษณะนี้ราว 9 ใน 10 เคส"
             "จะใช้เวลาจริงอยู่ในช่วงนี้ (คำนวณด้วยวิธี conformal prediction "
-            "สอบเทียบกับเคสจริง ก.ค. ถึง พ.ย. 2569)\n"
+            "สอบเทียบกับเคสจริงปี 2567)\n"
             "   - *ช่วงแคบ* = เวลาค่อนข้างแน่นอน วางแผนต่อเคสได้มั่นใจ\n"
             "   - *ช่วงกว้าง* = เวลาแกว่งได้มาก ควรเผื่อเวลาและติดตามใกล้ชิด\n\n"
             "พยาบาลสามารถปรับเวลาทับค่าที่ AI ทำนายได้เสมอ (✏️) "
@@ -2733,6 +2779,14 @@ def _board_body():
         except Exception as _tx:
             print(f"[tutorial] แสดงแถบโหมดสอนไม่สำเร็จ: {_tx}")
 
+    # 🧹 29 พ.ย. 2026 (มุคกี้สั่ง): เสร็จแล้วค้างเกิน 3 ชม. → จำหน่ายเอง (fragment รันทุก 30 วิ)
+    #    เคสที่เปลี่ยน mark dirty → เซฟขึ้นบอร์ดกลางท้ายฟังก์ชันตามทางปกติ · หลายเครื่องทำซ้ำได้ ผลเท่าเดิม
+    try:
+        for _c_ad in apply_auto_discharge(cases):
+            _mark_board_dirty(_c_ad)
+    except Exception as _adx:
+        print(f"[auto_discharge] ข้าม: {_adx}")
+
     # ---------- counters ----------
     n_not = sum(1 for c in cases if c['status'] == 'not_arrived')
     n_hold = sum(1 for c in cases if c['status'] == 'holding_pre')
@@ -2794,12 +2848,9 @@ def _board_body():
             st.warning(f"ห้อง {_loc(cases[idx])} ถูกปิดอยู่ (ตั้งค่า) — "
                        f"เปิดใช้งานห้องในหน้า ⚙️ ตั้งค่า ก่อน หรือเลือกห้องอื่น")
             return
-        # 🚫 defense-in-depth: กันห้องซ้ำแม้ปุ่มจะ guard อยู่แล้ว (เผื่อเรียกตรง)
-        if R and any(_c.get('status') == 'in_or' and _rid(_c) == R
-                     for _c in cases):
-            _toast_err_sound()
-            st.warning(f"ห้อง {_loc(cases[idx])} มีเคสกำลังผ่าอยู่ — เข้าห้องไม่ได้")
-            return
+        # 🔁 29 พ.ย. 2026 (มุคกี้สั่ง : ลดการกด): ห้องยังมีเคสที่ลืมกดเสร็จ → ปิดเคสเดิมให้เอง
+        #    แทนการบังคับให้ไปกดเสร็จที่เคสเดิมก่อน (เดิมปุ่มขึ้น "ห้องไม่ว่าง")
+        _n_auto = auto_finish_room(cases, idx, R, _rid)
         now = _now()
         cases[idx]['status'] = 'in_or'
         cases[idx]['or_room_assigned'] = R
@@ -2817,7 +2868,7 @@ def _board_body():
         st.session_state.statistics['total_cases'] += 1
         _rlog(cases[idx])               # 📊 ปิดนาฬิกา waiting time (ได้ wait_holding_min)
         _mark_board_dirty(cases[idx])   # CR-2
-        _toast_ok("เข้าห้องแล้ว ✓")
+        _toast_ok("เข้าห้องแล้ว ✓ (กดเสร็จเคสเดิมในห้องให้แล้ว)" if _n_auto else "เข้าห้องแล้ว ✓")
         _rerun_board()
 
     def _do_finish(idx, R, dest):
