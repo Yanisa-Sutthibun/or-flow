@@ -1376,6 +1376,29 @@ def is_after_hours_case(est_time='', text='', op_type=None, in_or_at=None, op_da
     return im is None or im >= _SHIFT_END_MIN
 
 
+def holiday_optype(op_type, op_date, case_category='', in_or_at=None, text='') -> str:
+    """🚑 1 ธ.ค. 2026 (มุกกี้สั่ง): เคสที่ HIS ลงเป็น elective แต่ผ่าในวันหยุด (เสาร์ อาทิตย์ วันหยุดราชการ)
+    และน่าจะเป็นฉุกเฉินที่ลงผิด → นับเป็น emergency
+      เข้าเกณฑ์เมื่อ : elective + วัน on call + ไม่มีคำว่า "นอกเวลา" + (ขอผ่าตัดวันเดียวกับวันผ่า (Walk-in)
+                       หรือ เข้าห้องก่อน 08:00 / ตั้งแต่ 16:00)
+      ที่เหลือ = elective วันหยุดจริง (นัดล่วงหน้า เข้าห้องช่วงกลางวัน) คงเป็น elective
+      ตรวจกับข้อมูลปี 68-69 : ย้าย 25 เคส (craniectomy กลางคืน appendectomy ERCP URS ปลูกถ่ายไต ฯลฯ)
+      คง elective 46 เคส (ศัลยกรรมตกแต่ง กระดูกสันหลัง วันโครงการทำเส้นฟอกไต ฯลฯ)"""
+    if str(op_type or '').strip().lower() != 'elective' or not op_date:
+        return op_type
+    if 'นอกเวลา' in str(text or ''):
+        return op_type
+    from thai_holidays import is_on_call_day
+    if not is_on_call_day(str(op_date)[:10]):
+        return op_type
+    if str(case_category or '').strip() == 'Walk-in':
+        return 'emergency'
+    im = _hm_min(in_or_at)
+    if im is not None and (im < 8 * 60 or im >= 16 * 60):
+        return 'emergency'
+    return op_type
+
+
 def _is_after_hours(est_time: str) -> bool:
     """เวลานัดเข้าเกณฑ์นอกเวลาหรือไม่ (ตั้งแต่ 15:30 ไม่ใช่ TF) · เดิมตัดที่ 16:00
     🌙 24 พ.ย. 2026 : ใช้นิยามเดียวกับ is_after_hours_case"""

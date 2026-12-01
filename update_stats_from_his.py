@@ -146,7 +146,7 @@ def insert_cases(F, tset):
     ซึ่งตรงกับ unique index ของตาราง · HN ใช้จับคู่ 2 ไฟล์ในหน่วยความจำเท่านั้น ไม่ลงฐานข้อมูล"""
     import his_csv as HC
     from datetime import datetime as _dt
-    from main_or_db import get_conn, classify_case, _predict_for_case, normalize_op_type
+    from main_or_db import get_conn, classify_case, _predict_for_case, normalize_op_type, holiday_optype
     sh, ih = F['sh'], F['ih']
     S = {k: HC.col(sh, k) for k in ('hn', 'reqdate', 'division', 'orroom', 'estmtime', 'an',
                                     'optype_var', 'optypenm', 'opetime', 'age', 'icd9cm_name',
@@ -272,6 +272,10 @@ def insert_cases(F, tset):
                                    if s is not None else ''),
                 'op_date': op_date, 'procedure_name': proc_plan, 'diagnosis': diag,
                 'op_type': optype, 'in_or_at': in_ts})
+            # 🚑 1 ธ.ค. 2026 (มุกกี้สั่ง): elective ในวันหยุดที่น่าจะเป็นฉุกเฉินลงผิด → emergency
+            if cls.get('patient_type') != 'นอกเวลา':
+                optype = holiday_optype(optype, op_date, cls.get('case_category'), in_ts,
+                                        ' '.join((note or '', proc_plan or '', diag or '')))
             ai_min = _predict_for_case(proc_plan, surg or 'UNKNOWN', div or '75', optype, op_date,
                                        age=age_v, orroom=room, diagnosis=diag)
             # 🔒 procnote ใช้จัดประเภทเคสข้างบนเท่านั้น ไม่เก็บลงฐานข้อมูลบนคลาวด์

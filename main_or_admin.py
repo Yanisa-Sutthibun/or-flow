@@ -2628,6 +2628,14 @@ def _hist_sec_overview(date_from, date_to, data=None):
         else:
             n_elec_set = s_all.get('n_set', 0)
             n_elec_walkin = s_all.get('n_walkin', 0)
+        # 📅 1 ธ.ค. 2026 (มุกกี้สั่ง): elective ที่ผ่าในวันหยุด (เสาร์ อาทิตย์ วันหยุดราชการ) นับรวมใน Elective
+        #    แสดงยอดย่อยไว้ด้วย เพราะไม่รู้ว่าเป็นนอกเวลาจริงหรือไม่ (เดิมทำหัวข้อแยก : ถอดออกแล้ว)
+        try:
+            from thai_holidays import is_on_call_day as _oc
+            n_elec_hol = int(((op_norm == 'elective')
+                              & df_op['op_date'].astype(str).str[:10].map(_oc)).sum())
+        except Exception:
+            n_elec_hol = 0
 
         st.markdown('<div class="sub-title">⚠️ ระดับความเร่งด่วน</div>',
                     unsafe_allow_html=True)
@@ -2637,7 +2645,8 @@ def _hist_sec_overview(date_from, date_to, data=None):
         # 🎨 24 พ.ย. 2026 (มุกกี้สั่ง): การ์ด 2-3 ใบ → แถบสัดส่วนแถบเดียว (เรื่องสัดส่วน ดูปราดเดียวรู้)
         #    Elective สีฟ้า · Urgent/Emergency เทา 2 ระดับ
         _urg_parts = [('Elective', n_elec, _STORY_TOP,
-                       f'นัดหมาย {n_elec_set:,} · Walk-in {n_elec_walkin:,}'),
+                       f'นัดหมาย {n_elec_set:,} · Walk-in {n_elec_walkin:,}'
+                       + (f' · ผ่าในวันหยุด {n_elec_hol:,}' if n_elec_hol else '')),
                       ('Urgent', n_urg, '#94A3B8', ''),
                       ('Emergency', n_emer, '#475569', '')]
         _urg_tot = max(n_elec + n_urg + n_emer, 1)
