@@ -1272,8 +1272,8 @@ def render_quick_add_form(default_room_label=None):
         _has_time = st.checkbox("ระบุเวลานัด (ไม่ระบุ = ต่อท้ายคิวของห้อง)", key="qa_has_time")
         _sched = st.time_input("เวลานัด", value=_time(9, 0), key="qa_time",
                                disabled=not _has_time)
-        age = st.number_input("อายุ (ปี)", min_value=0, max_value=120, value=50, step=1,
-                              key="qa_age")
+        age = st.number_input("อายุ (ปี)", min_value=0, max_value=120, value=None, step=1,
+                              key="qa_age", placeholder="ไม่ทราบ")   # 🎂 1 ธ.ค. 2026: ว่าง = แบบจำลองเติมค่ากลางเอง
     if not st.button("เพิ่มเคส", type="primary", width='stretch', key="qa_submit"):
         return
     if not (name or '').strip() or not (proc or '').strip() or not surg:
@@ -1292,7 +1292,7 @@ def render_quick_add_form(default_room_label=None):
     try:
         from main_or_core import predict_surgical_time
         _pred = predict_surgical_time(
-            procedure=proc.strip().upper(), age=int(age), surgeon=surg,
+            procedure=proc.strip().upper(), age=(int(age) if age is not None else None), surgeon=surg,
             division=str(_div_code), op_hour=sched_h if sched_h < 23 else 9,
             op_date=_now(), orroom=int(_room_no), diagnosis='',
             asa=None, blood=None, planicu=None, sex=_sex_v,
@@ -1309,7 +1309,7 @@ def render_quick_add_form(default_room_label=None):
     case = {
         'id': _manual_id, 'fam_code': gen_fam_code(_manual_id),
         'hn': (hn or '').strip(), 'name': name.strip(),
-        'age': int(age), 'diagnosis': '-',
+        'age': (int(age) if age is not None else None), 'diagnosis': '-',
         'procedure': proc.strip().upper(), 'anesthesia': '-',
         'surgeon': surg, 'room': _room_no,
         'division': str(_div_code), 'ororder': 99,

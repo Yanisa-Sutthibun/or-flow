@@ -779,9 +779,11 @@ def parse_schedule_csv_to_cases(uploaded_file):
         except (ValueError, TypeError):
             room_val = None
         try:
-            age_val = int(float(get('age'))) if get('age') else 50
+            age_val = int(float(get('age'))) if get('age') else None
         except (ValueError, TypeError):
-            age_val = 50
+            age_val = None
+        # 🎂 1 ธ.ค. 2026 (ผู้ตรวจโค้ดทัก มุกกี้สั่งแก้): อายุว่าง = None ไม่เติม 50 เอง
+        #    แบบจำลองเติมค่ากลางตอนเทรน (62 ปี จาก impute.json) ให้เอง · ข้อมูลวิจัยไม่ได้อายุปลอม
         try:
             order_val = int(float(get('order'))) if get('order') else 1
         except (ValueError, TypeError):

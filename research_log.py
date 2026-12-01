@@ -338,7 +338,7 @@ def log_case_state(case) -> bool:
             'pred_lo': lo, 'pred_hi': hi,
             'pred_confidence': case.get('confidence'),
             'pred_proc_n': _int(case.get('proc_n')),
-            'pred_source': case.get('pred_source'),   # 🧭 thesis_ML_v2 / thesis_ML / local_history / default
+            'pred_source': case.get('pred_source'),   # 🧭 thesis_ML_v4@<วันที่ export> / thesis_ML / local_history / default
             'user_override_min': _int(case.get('user_override_min')),
             # 🔔 ระบบเรียกคิว: เวลาเรียกจริง (📣/🔔) + เวลาแผนที่แช่แข็งตอนกด
             #    + จอที่กด — undo การเรียกแล้ว upsert รอบถัดไปจะกลายเป็น NULL ตามจริง

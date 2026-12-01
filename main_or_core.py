@@ -145,7 +145,7 @@ def predict_surgical_time(procedure: str, age: int, surgeon: str = "",
                           op_date: datetime = None,
                           orroom: int = 11,             # NEW: Main OR room (11-17)
                           diagnosis: str = "",           # NEW: ICD10 diagnosis
-                          ward: str = "",                # NEW: ward (ว่าง = OPD) — v2 ใช้แยก IPD/OPD
+                          ward: str = "",                # NEW: ward (ว่าง = OPD) — แบบจำลองใช้แยก IPD/OPD
                           asa: str = None,               # 💉 จากไฟล์ preop วิสัญญี (19 ก.ค. 2026)
                           bmi: float = None,
                           sex: str = None,
@@ -154,7 +154,9 @@ def predict_surgical_time(procedure: str, age: int, surgeon: str = "",
                           or_room=None,                  # 🏥 ห้องตามตารางผ่าตัด (21 พ.ย. 2026) · None = ไม่ทราบ
                           sched_hm=None) -> dict:        # 🕘 (ชั่วโมง, นาที) เวลานัดบนบอร์ด · ต่อคิว = (23, 55)
     """
-    ทำนายเวลาผ่าตัด — ใช้ predictor v2 (XGBoost + fuzzy + multi-level evidence)
+    ทำนายเวลาผ่าตัด : ชั้นหลัก thesis_ML_v4 (XGBoost ข้อมูลก่อนผ่าตัด เทรน พ.ศ. 2565-2567)
+    แล้วสำรองตามลำดับ thesis_ML → มัธยฐานจากประวัติในฐานข้อมูล → 60 นาที (ดูคอมเมนต์ในตัวฟังก์ชัน)
+    source ของชั้นหลัก = 'thesis_ML_v4@<วันที่ export>' (1 ธ.ค. 2026)
 
     Return dict ที่ backward-compatible กับ Minor OR API:
       - predicted_min: int นาที (เวลาที่ทำนาย)
@@ -170,7 +172,7 @@ def predict_surgical_time(procedure: str, age: int, surgeon: str = "",
     """
     # 🥇 แบบจำลองหลัก thesis_ML_v4 (มุกกี้เคาะ 21 พ.ย. 2026 : แทน thesis_ML_v2 ที่ขึ้นเป็นตัวหลักเมื่อ 7 ก.ค. 2026)
     #    ใช้เฉพาะข้อมูลก่อนผ่าตัด : ตารางผ่าตัด + ใบประเมินวิสัญญี · ห้องและช่วงเวลานัดส่งเมื่อผู้เรียกให้มา
-    #    (บอร์ดโชว์ v2 · thesis_ML ย้ายไปทำนายเงียบใน shadow_v2_log — การเทียบไม่ขาดตอน)
+    #    บอร์ดกับ shadow_v2_log ใช้แบบจำลองตัวเดียวกัน (shadow_v2._get_model) · เลิกเทียบ thesis_ML เงียบแล้ว (15 พ.ย. 2026)
     try:
         from shadow_v2 import _get_model as _get_v2
         _mv2 = _get_v2()
@@ -194,8 +196,15 @@ def predict_surgical_time(procedure: str, age: int, surgeon: str = "",
                     _case_in['sched_hour'] = _sh
             _r2 = _mv2.predict_case(_case_in)
             _pn2 = int(_r2.get('proc_n') or 0)
-            _src2 = str(_r2.get('model_version') or _PRED_HEALTHY_SOURCE)
-            _tally_prediction(_src2)
+            _base2 = str(_r2.get('model_version') or _PRED_HEALTHY_SOURCE)
+            _tally_prediction(_base2)     # ตัวนับสุขภาพเทียบชื่อรุ่นล้วน
+            # 🏷️ 1 ธ.ค. 2026 (ผู้ตรวจโค้ดทัก มุกกี้สั่งแก้): ติดวันที่ export ของแบบจำลองต่อท้ายที่มาของคำทำนาย
+            #    รุ่น 21 พ.ย. กับรุ่น 29 พ.ย. ชื่อ thesis_ML_v4 เหมือนกัน · จากนี้ไปแยกได้จาก pred_source
+            try:
+                _exp2 = str((getattr(_mv2, 'meta', None) or {}).get('exported_at') or '')[:10]
+            except Exception:
+                _exp2 = ''
+            _src2 = f"{_base2}@{_exp2}" if _exp2 else _base2
             return {
                 'predicted_min': int(_r2['predicted_min']),
                 'confidence': _r2.get('confidence', 'ปานกลาง'),

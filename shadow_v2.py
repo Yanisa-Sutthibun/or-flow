@@ -1,15 +1,14 @@
 # -*- coding: utf-8 -*-
 """
-shadow_v2.py — 🕶️ Shadow mode: โมเดลวิทยานิพนธ์ 13 features (thesis_ML_v2) ทำนายเทียบเงียบ ๆ
+shadow_v2.py — 🕶️ โหลดแบบจำลองหลัก (thesis_ML_v4) + บันทึก shadow_v2_log ตอนกด "ผ่าเสร็จ"
 ════════════════════════════════════════════════════════════════════════════
-บอร์ดยังแสดง thesis_ML ตามเดิมทุกอย่าง — v2 แค่ทำนาย "คู่ขนาน" แล้วบันทึกลงตาราง
-shadow_v2_log ตอนกด "ผ่าเสร็จ" (จังหวะที่รู้เวลาจริงแล้ว) → ได้ตารางเทียบ
-head-to-head บนเคสจริง: thesis_ML vs thesis_ML_v2 vs พยาบาล override vs เวลาจริง
+📝 1 ธ.ค. 2026 : ชื่อไฟล์/ตารางคงคำว่า v2 ไว้ตามประวัติ แต่แบบจำลองที่โหลดคือ thesis_ML_v4 (MODEL_NAME ด้านล่าง)
+บอร์ดเรียกแบบจำลองตัวเดียวกันนี้ผ่าน _get_model() · ตอนผ่าเสร็จทำนายซ้ำด้วยข้อมูลชุดเดียวกัน
+แล้วบันทึกคู่กับค่าที่บอร์ดแสดง ค่าที่พยาบาลแก้ และเวลาจริง (คอลัมน์ pred_thesis_ml เลิกใช้ตั้งแต่ 15 พ.ย. 2026)
 
-✅ ไม่ติด ethics lock: thesis_ML_v2 ใช้ข้อมูล พ.ศ. 2565-2567 (เทรน 65-66 ทดสอบ 67, ethics-approved)
-   เท่านั้น — shadow คือ "การทำนาย" (prospective validation) ไม่ใช่การเทรน
+✅ แบบจำลองเทรนด้วยข้อมูล พ.ศ. 2565-2567 · การบันทึกคือ "การทำนาย" (prospective validation) ไม่ใช่การเทรน
 🔒 PDPA: surgeon ถูก mask เป็น SURG_xxx ก่อนลง log (ชุดเดียวกับ override_log)
-🛡️ Fail-safe ทุกชั้น: ไม่มีโฟลเดอร์ models/thesis_ML_v2 / โหลดพัง / DB พัง
+🛡️ Fail-safe ทุกชั้น: ไม่มีโฟลเดอร์แบบจำลอง / โหลดพัง / DB พัง
    → ข้ามเงียบ ๆ ไม่กระทบบอร์ด · เคส demo ไม่บันทึก
 
 ดูผลเทียบ (SQL):
@@ -179,9 +178,8 @@ def log_shadow(case: dict, actual_min=None) -> bool:
         except ImportError:                     # fallback เดิม
             if not case or case.get('_demo'):
                 return False
-        # 🔄 บทบาทสลับ 7 ก.ค. 2026: บอร์ดโชว์ thesis_ML_v2 แล้ว →
-        #    ai_predicted_min จากบอร์ด = v2 · ชั้น shadow เรียก thesis_ML สดมาเทียบ
-        ai0 = case.get('ai_predicted_min') or case.get('predicted_min')   # = v2 (บนบอร์ด)
+        # ai_predicted_min = ค่าที่บอร์ดแสดง (แบบจำลองหลัก thesis_ML_v4 ตัวเดียวกับด้านล่าง · 1 ธ.ค. 2026)
+        ai0 = case.get('ai_predicted_min') or case.get('predicted_min')
         # 🧹 15 พ.ย. 2026 (มุกกี้สั่ง): เลิกเรียกแบบจำลองรุ่นก่อน (thesis_ML) มาทำนายเงียบ
         #    การเทียบสองแบบจำลองจบแล้วตั้งแต่ขั้นพัฒนาบนชุดทดสอบปี 2567 เทียบซ้ำบนเคสจริง
         #    ไม่ตอบวัตถุประสงค์ข้อใด · thesis_ML ยังเป็นชั้นสำรองลำดับ 2 ของสายทำนายตามเดิม
