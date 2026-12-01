@@ -50,9 +50,11 @@ def in_research_scope(case) -> bool:
     """🚪 ประตูข้อมูลวิจัย — เกณฑ์คัดเข้าบังคับด้วยซอฟต์แวร์:
     ① ไม่ใช่เคสสาธิต/ทดสอบ (_demo) ② เป็น elective เท่านั้น
     ③ ไม่ใช่เคสนอกเวลา (นัดจริง ≥ 15:30 หรือระบุ "นอกเวลา") — เพิ่ม 2 ส.ค. 2026
-      ตามขอบเขตวิทยานิพนธ์: elective ในเวลา 8:00–16:00 เท่านั้น
-      (เคส "รับเวร" = เริ่มในเวลาแต่จบช้า ยังอยู่ในขอบเขต · TF ไม่นับนอกเวลา
+      ตามขอบเขตวิทยานิพนธ์: elective ในเวลาราชการ ตัดที่เวลานัด 15:30
+      (เคส "รับเวร" = เริ่มในเวลาแต่จบช้า ยังอยู่ในขอบเขต · TF ตัดด้วยเวลานัดไม่ได้
       เพราะ 23:55 เป็นแค่ placeholder เรียงท้ายคิว)
+    ④ 🕒 1 ธ.ค. 2026 (มุกกี้เคาะ): เคส TF ที่เข้าห้องจริงตั้งแต่ 15:30 (หรือข้ามวัน) = นอกขอบเขต
+      ยังขึ้นบอร์ดได้ตามปกติ · แถวที่สร้างไว้ตอนอัปโหลดถูกลบโดย log_case_state
     เคสนอกขอบเขตทุกชนิดใช้บอร์ด/AI ได้ครบ แต่ไม่ทิ้งรอยใน log วิจัยใด ๆ
     (research_case_log / override_log / shadow_v2_log ใช้ประตูนี้ร่วมกัน)"""
     if case is None:
@@ -78,7 +80,55 @@ def in_research_scope(case) -> bool:
                 return False
         except (TypeError, ValueError):
             pass
+    elif _tf_entered_late(case):
+        return False
     return True
+
+
+def _sched_iso(case) -> str | None:
+    """วันที่ผ่าตัดของเคส (sched_date) เป็น 'YYYY-MM-DD' · รับ date หรือข้อความ (บอร์ดที่ restore) · ไม่รู้คืน None"""
+    d = case.get('sched_date') if case else None
+    if d is None:
+        return None
+    s = d.isoformat()[:10] if hasattr(d, 'isoformat') else str(d).strip()[:10]
+    import re as _re
+    return s if _re.fullmatch(r'\d{4}-\d{2}-\d{2}', s) else None
+
+
+def _tf_entered_late(case) -> bool:
+    """🕒 1 ธ.ค. 2026 (มุกกี้เคาะ): เคส TF ที่เข้าห้องจริงตั้งแต่ 15:30 หรือหลังเที่ยงคืน (วันถัดจากวันผ่าตัด)
+    ยังไม่เข้าห้อง = ยังไม่รู้ → False (ยังอยู่ในขอบเขต)"""
+    if not case or not case.get('is_tf'):
+        return False
+    ent = _to_dt(case.get('time_entered_or'))
+    if not ent or not hasattr(ent, 'hour'):
+        return False
+    sd = _sched_iso(case)
+    if sd and ent.date().isoformat() > sd:
+        return True
+    return ent.hour * 60 + ent.minute >= 15 * 60 + 30
+
+
+def _purge_case(case) -> None:
+    """🧹 1 ธ.ค. 2026: เคสที่หลุดขอบเขตหลังเข้าห้อง (TF เข้าห้องหลัง 15:30) ต้องไม่ทิ้งรอยในข้อมูลวิจัย
+    ลบแถว research_case_log (ที่สร้างไว้ตอนอัปโหลด) และ override_log ของเคสนี้ · case_ref ผูกวันที่อยู่แล้ว
+    fail-safe : พังไม่กระทบบอร์ด"""
+    cref = str(case.get('id') or '')
+    if not cref:
+        return
+    try:
+        from main_or_db import get_conn, _table_columns
+        conn = get_conn()
+        try:
+            _ensure_table(conn)
+            conn.execute("DELETE FROM research_case_log WHERE case_ref=?", (cref,))
+            if _table_columns(conn, 'override_log'):     # มีตารางก่อนค่อยลบ (Postgres ล้มแล้วทั้งธุรกรรมพัง)
+                conn.execute("DELETE FROM override_log WHERE case_ref=?", (cref,))
+            conn.commit()
+        finally:
+            conn.close()
+    except Exception as ex:
+        print(f"[research_log] ลบแถวเคสนอกขอบเขตไม่สำเร็จ (ข้าม): {ex}")
 
 
 def _salt() -> str:
@@ -121,11 +171,16 @@ def _iso(t) -> str | None:
 
 
 def _mins(a, b) -> int | None:
-    """นาทีจาก a→b (คืน None ถ้าข้อมูลไม่ครบ · clamp ≥0 กัน clock เพี้ยน)"""
+    """นาทีจาก a→b (คืน None ถ้าข้อมูลไม่ครบ)
+    🐛 1 ธ.ค. 2026 (Grok ทัก มุกกี้เคาะ): ติดลบ = ลงเวลาผิด คืน None ไม่ปัดเป็น 0 (กันค่าเฉลี่ยเวลารอต่ำกว่าจริง)"""
     a, b = _to_dt(a), _to_dt(b)
     if not a or not b:
         return None
-    return int(max((b - a).total_seconds() / 60, 0))
+    try:
+        m = (b - a).total_seconds() / 60
+    except TypeError:
+        return None
+    return int(m) if m >= 0 else None
 
 
 def _int(v):
@@ -215,6 +270,8 @@ def log_case_state(case) -> bool:
     """upsert สถานะปัจจุบันของเคสลง research_case_log — เรียกหลังทุกปุ่มบนบอร์ด"""
     try:
         if not in_research_scope(case):    # 🚪 สาธิต/ทดสอบ/ฉุกเฉิน — ไม่เข้าข้อมูลวิจัย
+            if _tf_entered_late(case):     # 🕒 TF เข้าห้องหลัง 15:30 : ลบแถวที่สร้างไว้ตอนอัปโหลด
+                _purge_case(case)
             return False
         cref = str(case.get('id') or '')
         if not cref:
@@ -228,7 +285,9 @@ def log_case_state(case) -> bool:
         #    แก้: ใช้ datetime เวลาไทยตรงนี้เอง (รูปแบบเดียวกับ time_* ของเคสบนบอร์ด)
         from datetime import datetime as _dtm, timezone as _tzc, timedelta as _tdl
         now = _dtm.now(_tzc(_tdl(hours=7)))
-        log_date = now.date().isoformat()
+        # 📅 1 ธ.ค. 2026 (Grok ทัก มุกกี้เคาะ): ใช้วันที่ผ่าตัดของเคส ไม่ใช่วันที่กดปุ่ม
+        #    เดิมกดหลังเที่ยงคืน = ได้แถวใหม่ของวันถัดไป แยกจากแถวเดิมของเคสเดียวกัน
+        log_date = _sched_iso(case) or now.date().isoformat()
 
         # ── เตรียมค่าจาก case dict (ความจริงล่าสุด รวมผล undo แล้ว) ──
         arrived = case.get('time_arrived_holding')
@@ -357,7 +416,8 @@ def seed_cases(cases, log_date=None) -> int:
     · สร้างเฉพาะเคสที่ยังไม่มีแถวของวันนั้น (log_date + case_ref) ไม่แตะแถวที่มีอยู่ : เรียกซ้ำได้
     · ปุ่มบนบอร์ดยัง upsert ลงแถวเดียวกันผ่าน log_case_state ตามเดิม
     · ผ่านประตู in_research_scope เหมือนทุกตารางวิจัย · ใช้ connection เดียวทั้งชุด
-    · log_date ไม่ส่ง = วันนี้ (เวลาไทย) · ส่งเมื่อสร้างย้อนหลังจากบอร์ดที่เก็บไว้
+    · log_date ไม่ส่ง = วันที่ผ่าตัดของแต่ละเคส (ไม่รู้ = วันนี้ เวลาไทย) · ส่งเมื่อสร้างย้อนหลังจากบอร์ดที่เก็บไว้
+      (📅 1 ธ.ค. 2026 ให้ตรงกับ log_case_state)
     คืนจำนวนแถวที่สร้าง · fail-safe : พังคืน 0 ไม่กระทบบอร์ด"""
     try:
         todo = [c for c in (cases or []) if in_research_scope(c) and str(c.get('id') or '')]
@@ -367,7 +427,11 @@ def seed_cases(cases, log_date=None) -> int:
         from main_or_db import get_conn, _mask_staff_for_log, current_actor
         from datetime import datetime as _dtm, timezone as _tzc, timedelta as _tdl
         now = _dtm.now(_tzc(_tdl(hours=7)))
-        log_date = str(log_date or now.date().isoformat())[:10]
+        _today = now.date().isoformat()
+        _fixed = str(log_date)[:10] if log_date else None
+
+        def _ld(c):
+            return _fixed or _sched_iso(c) or _today
         try:
             actor_role, actor_room = current_actor()
         except Exception:
@@ -381,8 +445,10 @@ def seed_cases(cases, log_date=None) -> int:
         n = 0
         try:
             _ensure_table(conn)
-            have = {str(r[0]) for r in conn.execute(
-                "SELECT case_ref FROM research_case_log WHERE log_date=?", (log_date,)).fetchall()}
+            have = set()
+            for _d in sorted({_ld(c) for c in todo}):
+                have |= {(_d, str(r[0])) for r in conn.execute(
+                    "SELECT case_ref FROM research_case_log WHERE log_date=?", (_d,)).fetchall()}
             try:
                 from main_or_db import _table_columns as _tcols
                 _cols = _tcols(conn, 'research_case_log')
@@ -390,7 +456,8 @@ def seed_cases(cases, log_date=None) -> int:
                 _cols = None
             for case in todo:
                 cref = str(case.get('id'))
-                if cref in have:
+                log_date = _ld(case)
+                if (log_date, cref) in have:
                     continue
                 try:
                     room = int(float(case.get('or_room_assigned') or case.get('room') or 0)) or None
@@ -429,7 +496,7 @@ def seed_cases(cases, log_date=None) -> int:
                 conn.execute(
                     f"INSERT INTO research_case_log ({', '.join(cols)}) "
                     f"VALUES ({','.join('?' * len(cols))})", tuple(vals.values()))
-                have.add(cref)
+                have.add((log_date, cref))
                 n += 1
             conn.commit()
         finally:

@@ -43,7 +43,8 @@ def _read_his_intraop(path: str):
     except Exception:
         return None
     I = {k: HC.col(hdr, k) for k in ('hn', 'opedate', 'roomdatein', 'roomtimein',
-                                     'roomdateout', 'roomtimeout', 'arrivdate', 'arrivtime')}
+                                     'roomdateout', 'roomtimeout', 'arrivdate', 'arrivtime',
+                                     'icd9cmnm', 'orroom')}   # 👥 1 ธ.ค. 2026: หัตถการ ห้อง ไว้จับคู่ผ่า 2 ครั้งในวันเดียว
     if min(I['hn'], I['opedate'], I['roomtimein'], I['roomtimeout']) < 0:
         return None
     order = U._date_order(r[I['opedate']] for r in rows if len(r) > I['opedate'])
@@ -70,7 +71,8 @@ def _read_his_intraop(path: str):
             if dur and out_ts < in_ts:        # ข้ามเที่ยงคืนแต่ HIS ลงวันออกเป็นวันเดิม
                 out_ts = (_dtm.fromisoformat(in_ts) + __import__('datetime').timedelta(minutes=dur)
                           ).strftime('%Y-%m-%d %H:%M:%S')
-            out.append((hn_hash(hn), d, dur, arr_ts, in_ts, out_ts))
+            out.append((hn_hash(hn), d, dur, arr_ts, in_ts, out_ts,
+                        g(r, I['icd9cmnm']), g(r, I['orroom'])))
     print(f"ไฟล์ intraop ของ HIS : {len(rows)} แถว · ต่อแถวที่แตกบรรทัดกลับ {info.get('rejoined', 0)} เคส · "
           f"แถวเสียที่ต่อไม่ลง {info.get('bad', 0)} · ไม่มีเวลาเข้าออกห้อง {n_notime}")
     return out
@@ -133,7 +135,7 @@ def _read_rows(path: str):
             except (ValueError, IndexError):
                 dur = None
         if hn and d and dur and dur > 0:
-            rows.append((hn_hash(hn), d, dur, None, None, None))   # ไฟล์ทั่วไป : ไม่มีเวลารายจุด
+            rows.append((hn_hash(hn), d, dur, None, None, None, '', ''))   # ไฟล์ทั่วไป : ไม่มีเวลารายจุด
     return rows
 
 
@@ -143,19 +145,101 @@ def main():
     run(sys.argv[1], '--apply' in sys.argv)
 
 
+def _naive(t):
+    """เวลา ISO (มีหรือไม่มี +07:00) หรือ 'YYYY-MM-DD HH:MM:SS' → datetime ไม่มี tz · อ่านไม่ได้คืน None"""
+    from datetime import datetime as _d
+    try:
+        return _d.fromisoformat(str(t).strip().replace(' ', 'T')).replace(tzinfo=None) if t else None
+    except ValueError:
+        return None
+
+
+def _late_entry(t, d) -> bool:
+    """เข้าห้องตั้งแต่ 15:30 ของวันผ่าตัด d หรือข้ามไปวันถัดไป"""
+    x = _naive(t)
+    if x is None:
+        return False
+    return x.date().isoformat() > d or x.hour * 60 + x.minute >= 15 * 60 + 30
+
+
+def _norm_proc(s) -> str:
+    import re as _re
+    return _re.sub(r'[^0-9a-zก-๙]+', ' ', str(s or '').lower()).strip()
+
+
+def _pair_group(grp, logs, d):
+    """👥 1 ธ.ค. 2026 (มุกกี้เคาะ): จับคู่แถว intraop ของผู้ป่วยคนเดียวในวันเดียว กับแถวข้อมูลวิจัย
+    1 ต่อ 1 = จับคู่ตามเดิม · มากกว่านั้น = เลือกชุดคู่ที่ต้นทุนรวมต่ำสุด
+      ต้นทุน = ห่างของเวลาเข้าห้อง (นาที : เวลาจากปุ่มบนบอร์ด ไม่มีใช้เวลานัด · TF ไม่มีเวลา = 120)
+             + หัตถการไม่ตรง (สูงสุด 240) + ห้องไม่ตรง (60)
+    คืน [(แถว intraop, แถวข้อมูลวิจัย)] · แถวที่เหลือไม่ได้คู่ = ไม่อยู่ในข้อมูลวิจัย"""
+    if not grp or not logs:
+        return []
+    if len(grp) == 1 and len(logs) == 1:
+        return [(grp[0], logs[0])]
+    import difflib as _dl
+    import itertools as _it
+
+    def cost(r, lg):
+        c = 0.0
+        t_in = _naive(r[4])
+        t_lg = _naive(lg[3])
+        if t_lg is None and lg[4] and str(lg[4]) != '23:55':
+            t_lg = _naive(f"{d} {lg[4]}:00")
+        c += min(abs((t_in - t_lg).total_seconds()) / 60, 720) if (t_in and t_lg) else 120
+        a, b = _norm_proc(r[6]), _norm_proc(lg[5])
+        c += (1 - _dl.SequenceMatcher(None, a, b).ratio()) * 240 if (a and b) else 120
+        try:
+            if r[7] and lg[6] is not None and int(float(r[7])) != int(lg[6]):
+                c += 60
+        except (TypeError, ValueError):
+            pass
+        return c
+
+    if len(grp) > 6 or len(logs) > 6:          # ผิดปกติมาก ไม่เดา
+        return []
+    best, best_c = [], None
+    if len(grp) <= len(logs):
+        for perm in _it.permutations(range(len(logs)), len(grp)):
+            tot = sum(cost(grp[i], logs[j]) for i, j in enumerate(perm))
+            if best_c is None or tot < best_c:
+                best_c, best = tot, [(grp[i], logs[j]) for i, j in enumerate(perm)]
+    else:
+        for perm in _it.permutations(range(len(grp)), len(logs)):
+            tot = sum(cost(grp[i], logs[j]) for j, i in enumerate(perm))
+            if best_c is None or tot < best_c:
+                best_c, best = tot, [(grp[i], logs[j]) for j, i in enumerate(perm)]
+    return best
+
+
 def run(path, apply=False):
     """🌐 24 พ.ย. 2026 (มุกกี้สั่ง: อัปโหลด intraop จากเครื่อง รพ. ผ่านหน้าเว็บ): แกนเดียวกับที่สั่งจาก PowerShell
     แยกออกจาก main() ให้หน้าเว็บ (research_upload_panel) เรียกได้ · คืนสรุปเป็น dict
     apply=False = ดูผลอย่างเดียว ไม่เขียนฐานข้อมูล"""
     rows = _read_rows(path)
     print(f"อ่านไฟล์ได้ {len(rows)} แถวที่ข้อมูลครบ")
-    # 👥 22 พ.ย. 2026: ผู้ป่วยคนเดียวผ่ามากกว่า 1 ครั้งในวันเดียว จับคู่กับแถวเดียวใน log ไม่ได้ : ข้าม ไม่เดา
+    # 👥 1 ธ.ค. 2026 (มุกกี้เคาะ): ผู้ป่วยมีมากกว่า 1 แถวในวันเดียวมี 2 กรณี
+    #    ① ข้อมูลซ้ำ (HIS ผิดพลาด : เวลาเข้า ออกห้องตรงกันทุกอย่าง) → เก็บแถวเดียว
+    #    ② ผ่า 2 รอบจริง (เกิดน้อย) → จับคู่กับแถวข้อมูลวิจัยด้วยเวลาและหัตถการ (_pair_group)
+    #    เดิม (22 พ.ย. 2026) ข้ามทั้งคู่
     import collections as _col
-    _cnt = _col.Counter((r[0], r[1]) for r in rows)
-    _dup = sum(1 for k, v in _cnt.items() if v > 1)
-    rows = [r for r in rows if _cnt[(r[0], r[1])] == 1]
+    _seen, _uniq, _dup = set(), [], 0
+    for r in rows:
+        _k = (r[0], r[1], r[2], r[4], r[5])
+        if _k in _seen:
+            _dup += 1
+            continue
+        _seen.add(_k)
+        _uniq.append(r)
+    rows = _uniq
     if _dup:
-        print(f"ข้ามผู้ป่วยที่ผ่ามากกว่า 1 ครั้งในวันเดียว {_dup} ราย")
+        print(f"ตัดแถวข้อมูลซ้ำ (เวลาเข้า ออกห้องตรงกัน) {_dup} แถว")
+    _groups = _col.OrderedDict()
+    for r in rows:
+        _groups.setdefault((r[0], r[1]), []).append(r)
+    _multi = sum(1 for v in _groups.values() if len(v) > 1)
+    if _multi:
+        print(f"ผู้ป่วยที่ผ่ามากกว่า 1 ครั้งในวันเดียว {_multi} ราย : จับคู่ด้วยเวลาและหัตถการ")
 
     from main_or_db import get_conn, _now
     from datetime import datetime as _dtm2
@@ -165,7 +249,7 @@ def run(path, apply=False):
         return (ts.replace(' ', 'T') + '+07:00') if ts else None
 
     conn = get_conn()
-    matched, updated, filled, missed = 0, 0, 0, []
+    matched, updated, filled, missed, tf_cut = 0, 0, 0, [], 0
     try:
         # 🏷️ 23 พ.ย. 2026 (มุกกี้สั่ง เติมย้อนหลังจาก intraop ให้เคสที่ไม่มีใครกดปุ่ม): time_source บอกที่มาของเวลา
         #    ว่าง = เวลาจากปุ่มบนบอร์ด · 'his' = เติมจากไฟล์ intraop (ลงเวลาแบบปัดกลม ควรรายงานแยก)
@@ -183,15 +267,36 @@ def run(path, apply=False):
             except Exception:
                 pass
             print(f"เพิ่มคอลัมน์ time_source ไม่สำเร็จ (เติมเวลาได้ แต่ไม่มีป้ายที่มา): {_ax}")
-        for hh, d, dur, arr_ts, in_ts, out_ts in rows:
-            row = conn.execute(
-                "SELECT id, actual_or_min, actual_source, entered_or_at FROM research_case_log "
-                "WHERE log_date=? AND hn_hash=?", (d, hh)).fetchone()
-            if row is None:
-                missed.append((d, hh[:6]))
+        try:
+            from main_or_db import _table_columns as _tc2
+            _has_ovr = bool(_tc2(conn, 'override_log'))
+        except Exception:
+            _has_ovr = False
+        _pairs = []
+        for (hh, d), grp in _groups.items():
+            logs = [tuple(x) for x in conn.execute(
+                "SELECT id, actual_or_min, actual_source, entered_or_at, sched_time, "
+                "procedure_name, room_no, case_ref FROM research_case_log "
+                "WHERE log_date=? AND hn_hash=?", (d, hh)).fetchall()]
+            got = _pair_group(grp, logs, d)
+            used = {id(r) for r, _ in got}
+            for r in grp:
+                if id(r) not in used:
+                    missed.append((d, hh[:6]))
+            _pairs.extend(got)
+        for (hh, d, dur, arr_ts, in_ts, out_ts, _pr, _rm), row in _pairs:
+            _id, old, _src, _entered = row[0], row[1], row[2], row[3]
+            # 🕒 1 ธ.ค. 2026 (มุกกี้เคาะ): TF ที่เข้าห้องจริงตั้งแต่ 15:30 ไม่นับเป็นเคสวิจัย → ลบแถว
+            if str(row[4] or '') == '23:55' and _late_entry(_entered or in_ts, d):
+                tf_cut += 1
+                print(f"  {d} · {hh[:6]}… : TF เข้าห้องหลัง 15:30 : ตัดออกจากข้อมูลวิจัย"
+                      + ("" if apply else "  (dry-run)"))
+                if apply:
+                    conn.execute("DELETE FROM research_case_log WHERE id=?", (_id,))
+                    if row[7] and _has_ovr:
+                        conn.execute("DELETE FROM override_log WHERE case_ref=?", (row[7],))
                 continue
             matched += 1
-            _id, old, _src, _entered = row[0], row[1], row[2], row[3]
             _fill = bool(in_ts) and not _entered          # ไม่มีเวลาเข้าห้องจากปุ่ม = ไม่มีใครกด
             print(f"  {d} · {hh[:6]}… : {old if old is not None else '-'} → {dur} นาที"
                   + (" · เติมเวลาจาก HIS" if _fill else "") + ("" if apply else "  (dry-run)"))
@@ -221,6 +326,8 @@ def run(path, apply=False):
     finally:
         conn.close()
 
+    if tf_cut:
+        print(f"\nเคส TF ที่เข้าห้องหลัง 15:30 ตัดออกจากข้อมูลวิจัย : {tf_cut} เคส")
     print(f"\nเคสที่ไม่มีใครกดปุ่ม เติมเวลามาถึง เข้าห้อง ออกห้อง จาก HIS : {filled} เคส")
     print(f"\nจับคู่ได้ {matched}/{len(rows)} แถว · "
           + (f"เขียนจริง {updated} แถว ✅" if apply
@@ -228,7 +335,8 @@ def run(path, apply=False):
     if missed:
         print(f"ไม่เจอคู่ {len(missed)} แถว (เคสอาจไม่อยู่บนบอร์ดวันนั้น "
               f"หรือ hn_salt ไม่ตรงกัน): {missed[:5]}{'…' if len(missed) > 5 else ''}")
-    return {'rows': len(rows), 'dup': _dup, 'matched': matched, 'updated': updated,
+    return {'rows': len(rows), 'dup': _dup, 'multi': _multi, 'tf_cut': tf_cut,
+            'matched': matched, 'updated': updated,
             'filled': filled, 'missed': len(missed), 'applied': bool(apply),
             'dates': sorted({r[1] for r in rows})}
 

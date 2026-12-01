@@ -1382,6 +1382,127 @@ def test_auto_discharge_after_3_hours_without_fake_time():
     assert fresh['status'] == 'holding_post' and inor['status'] == 'in_or' and noexit['status'] == 'holding_post'
     assert P.apply_auto_discharge([late, rec], now=now) == []      # รันซ้ำไม่ทำซ้ำ
 
+
+# ═══════ 17. ประตูข้อมูลวิจัย : ค่าขอบ วันที่ของแถว TF เข้าห้องช้า ผ่า 2 ครั้ง (1 ธ.ค. 2026) ═══════
+# Grok ทัก มุกกี้เคาะ : TF เข้าห้องจริงตั้งแต่ 15:30 ไม่นับ · แถวใช้วันที่ผ่าตัด · เวลารอติดลบ = ค่าว่าง
+# ผู้ป่วยผ่า 2 ครั้งในวันเดียว : ข้อมูลซ้ำตัดทิ้ง ผ่าจริงจับคู่ด้วยเวลาและหัตถการ
+
+from datetime import timezone as _TZ
+_BKK7 = _TZ(timedelta(hours=7))
+
+
+def _rc(**k):
+    c = dict(id='R1', case_type='Elective', sched_hour=9, sched_min=0, sched_date='2026-11-20')
+    c.update(k)
+    return c
+
+
+def test_research_scope_sched_boundary():
+    import research_log as RL
+    assert RL.in_research_scope(_rc(sched_hour=15, sched_min=29))
+    assert not RL.in_research_scope(_rc(sched_hour=15, sched_min=30))
+    assert RL.in_research_scope(_rc(sched_hour=None, sched_min=None)), "เวลานัดว่าง = ไม่ตัดออก"
+
+
+def test_research_scope_tf_cut_by_real_entry():
+    import research_log as RL
+    tf = dict(is_tf=True, sched_hour=23, sched_min=55)
+    assert RL.in_research_scope(_rc(**tf)), "TF ยังไม่เข้าห้อง = ยังอยู่ในขอบเขต"
+    assert RL.in_research_scope(_rc(**tf, time_entered_or=datetime(2026, 11, 20, 15, 29, tzinfo=_BKK7)))
+    assert not RL.in_research_scope(_rc(**tf, time_entered_or=datetime(2026, 11, 20, 15, 30, tzinfo=_BKK7)))
+    assert not RL.in_research_scope(_rc(**tf, time_entered_or='2026-11-21T00:30:00+07:00')), "ข้ามวัน = นอกเวลา"
+    assert RL.in_research_scope(_rc(time_entered_or=datetime(2026, 11, 20, 16, 0, tzinfo=_BKK7))), \
+        "เคสไม่ใช่ TF ตัดด้วยเวลานัดอย่างเดียว (รับเวร ยังอยู่ในขอบเขต)"
+
+
+def test_research_mins_negative_is_none():
+    import research_log as RL
+    a = datetime(2026, 11, 20, 9, 0, tzinfo=_BKK7)
+    assert RL._mins(a, a + timedelta(minutes=25)) == 25
+    assert RL._mins(a + timedelta(minutes=5), a) is None
+    assert RL._mins(None, a) is None
+
+
+def test_research_sched_iso():
+    import research_log as RL
+    from datetime import date
+    assert RL._sched_iso({'sched_date': date(2026, 11, 20)}) == '2026-11-20'
+    assert RL._sched_iso({'sched_date': '2026-11-20'}) == '2026-11-20'
+    assert RL._sched_iso({'sched_date': None}) is None and RL._sched_iso({'sched_date': 'xx'}) is None
+
+
+def test_research_row_date_and_tf_late_purge():
+    """แถวใช้วันที่ผ่าตัด (ไม่ใช่วันที่กด) · TF เข้าห้องหลัง 15:30 → แถวที่ seed ไว้และ override_log ถูกลบ
+    undo การเข้าห้อง → กลับเข้าขอบเขต เขียนแถวใหม่ · ใช้ฐานชั่วคราวเท่านั้น"""
+    import tempfile, sqlite3
+    import research_log as RL
+    tmp = os.path.join(tempfile.mkdtemp(prefix='orflow_test_'), 't.db')
+
+    def get_connection(*_a, **_k):
+        return sqlite3.connect(tmp, timeout=10)
+    _old_conn, _old_actor, _old_pg = D.get_conn, D.current_actor, D.IS_POSTGRES
+    D.get_conn = get_connection
+    D.current_actor = lambda: ('admin', None)
+    D.IS_POSTGRES = False
+    try:
+        tf = _rc(id='TF1', is_tf=True, sched_hour=23, sched_min=55, procedure='LC', surgeon='SURG_012',
+                 room=93, ai_predicted_min=90, hn_hash='abc')
+        ok = _rc(id='OK1', procedure='LC', surgeon='SURG_012', room=93, ai_predicted_min=90, hn_hash='def')
+        assert RL.seed_cases([tf, ok]) == 2
+        conn = get_connection()
+        assert {tuple(r) for r in conn.execute("SELECT log_date, case_ref FROM research_case_log")} == \
+            {('2026-11-20', 'TF1'), ('2026-11-20', 'OK1')}, "seed ไม่ส่งวันที่ = ใช้วันที่ผ่าตัดของเคส"
+        conn.close()
+        D._ensure_override_log(get_connection())
+        conn = get_connection()
+        conn.execute("INSERT INTO override_log (logged_at, case_ref, override_min) VALUES ('x','TF1',60)")
+        conn.commit(); conn.close()
+        # กดเข้าห้องเคสปกติหลังเที่ยงคืน (เวลาเครื่องเป็นวันอื่น) ต้องลงแถวเดิม
+        ok['time_entered_or'] = datetime(2026, 11, 20, 9, 30, tzinfo=_BKK7)
+        assert RL.log_case_state(ok)
+        tf['time_entered_or'] = datetime(2026, 11, 20, 16, 5, tzinfo=_BKK7)
+        assert RL.log_case_state(tf) is False
+        conn = get_connection()
+        rows = {tuple(r) for r in conn.execute("SELECT log_date, case_ref, entered_or_at FROM research_case_log")}
+        n_ov = conn.execute("SELECT COUNT(*) FROM override_log WHERE case_ref='TF1'").fetchone()[0]
+        conn.close()
+        assert {(r[0], r[1]) for r in rows} == {('2026-11-20', 'OK1')}, "TF เข้าห้องหลัง 15:30 ต้องถูกลบ"
+        assert n_ov == 0, "override_log ของเคส TF ที่หลุดขอบเขตต้องถูกลบด้วย"
+        tf['time_entered_or'] = None                     # ↩️ undo การเข้าห้อง
+        assert RL.log_case_state(tf)
+    finally:
+        D.get_conn, D.current_actor, D.IS_POSTGRES = _old_conn, _old_actor, _old_pg
+
+
+def test_backfill_pairs_two_surgeries_by_time_and_procedure():
+    import backfill_actual as BA
+    d = '2026-11-20'
+    r_am = ('h', d, 60, None, f'{d} 09:10:00', f'{d} 10:10:00', 'LAPAROSCOPIC CHOLECYSTECTOMY', '93')
+    r_pm = ('h', d, 40, None, f'{d} 14:05:00', f'{d} 14:45:00', 'INGUINAL HERNIA REPAIR', '93')
+    # แถวข้อมูลวิจัย : (id, actual, src, entered_or_at, sched_time, procedure, room, case_ref)
+    L_pm = (2, None, None, None, '13:30', 'Inguinal hernia repair', 93, 'B')
+    L_am = (1, None, None, None, '09:00', 'Laparoscopic cholecystectomy', 93, 'A')
+    got = {lg[7]: r[2] for r, lg in BA._pair_group([r_am, r_pm], [L_pm, L_am], d)}
+    assert got == {'A': 60, 'B': 40}
+    # TF ไม่มีเวลา ใช้หัตถการตัดสิน
+    L_tf = (3, None, None, None, '23:55', 'Inguinal hernia repair', 93, 'C')
+    got = {lg[7]: r[2] for r, lg in BA._pair_group([r_am, r_pm], [L_am, L_tf], d)}
+    assert got == {'A': 60, 'C': 40}
+    # intraop 2 แถว ข้อมูลวิจัย 1 แถว → เลือกแถวที่ตรงที่สุด อีกแถวไม่ได้คู่
+    got = BA._pair_group([r_am, r_pm], [L_pm], d)
+    assert len(got) == 1 and got[0][0] is r_pm
+    assert BA._pair_group([r_am], [L_am], d) == [(r_am, L_am)]
+
+
+def test_backfill_late_entry():
+    import backfill_actual as BA
+    d = '2026-11-20'
+    assert not BA._late_entry(f'{d} 15:29:00', d)
+    assert BA._late_entry(f'{d} 15:30:00', d)
+    assert BA._late_entry('2026-11-21T00:20:00+07:00', d)
+    assert not BA._late_entry(None, d)
+
+
 # ═════════════════════════════ runner ═════════════════════════════
 
 def _run_all():

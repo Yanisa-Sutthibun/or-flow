@@ -781,7 +781,7 @@ def parse_schedule_csv_to_cases(uploaded_file):
 
         # ประเภทเคส: emergency / urgency → ติดไฟฉุกเฉินแดงบนกระดาน
         _ot = ' '.join(x for x in (get('optype'), get('optypenm')) if x).lower()
-        is_emer = ('emer' in _ot) or ('urg' in _ot) or ('ฉุกเฉิน' in _ot)
+        is_emer = ('emer' in _ot) or ('urg' in _ot) or ('ฉุกเฉิน' in _ot) or ('เร่งด่วน' in _ot)   # 🚨 1 ธ.ค. 2026: เติมคำไทยกันเหนียว (มุกกี้เคาะ)
 
         # ward ที่ขอผ่าตัด (reqward หลัก, rgtward สำรอง) — ว่าง = เคส OPD
         ward_val = (get('ward') or get('ward2') or '').strip()
