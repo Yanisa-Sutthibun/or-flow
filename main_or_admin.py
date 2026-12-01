@@ -3766,10 +3766,10 @@ def _hist_sec_night(date_from, date_to, data=None):
         (df_range['op_date'] <= date_to)
     ]
     aft_range = df_range[df_range['patient_type'] == 'นอกเวลา'].copy()
-    # 📅 24 พ.ย. 2026 (มุกกี้นิยาม): นอกเวลามีเฉพาะจันทร์-ศุกร์ · เสาร์ อาทิตย์ วันหยุดราชการ = เวร on call
-    #    กรองซ้ำตรงนี้ด้วย เผื่อแถวในฐานที่ยังไม่ได้จัดประเภทใหม่ (reclassify_after_hours.py)
+    # 📅 24 พ.ย. 2026 (มุกกี้นิยาม): เสาร์ อาทิตย์ วันหยุดราชการ = เวร on call
+    # 🌙 1 ธ.ค. 2026 (มุกกี้สั่ง): มีคำว่า "นอกเวลา" แม้เป็นวันหยุดก็นับเป็นนอกเวลา → เลิกกรองวัน on call ตรงนี้
+    #    ยึด patient_type ในฐานอย่างเดียว (นิยามอยู่ที่ main_or_db.is_after_hours_case จุดเดียว)
     from thai_holidays import is_on_call_day as _oncall
-    aft_range = aft_range[~aft_range['op_date'].map(_oncall)].copy()
     if aft_range.empty:
         st.info("ไม่มีเคสนอกเวลาในช่วงนี้")
     else:
@@ -3884,7 +3884,8 @@ def _hist_sec_night(date_from, date_to, data=None):
                     f'<table style="width:100%;border-collapse:collapse;"><thead><tr>{_hdr}</tr></thead>'
                     f'<tbody>{_body}</tbody></table></div>', unsafe_allow_html=True)
                 st.caption("📌 นอกเวลา = set เป็น elective ตั้งแต่ 15:30 น. แล้วเข้าห้องหลัง 15:30 น. "
-                           "หรือมีคำว่า \"นอกเวลา\" ใน diagnosis / procedure / procedure note · เฉพาะ จ.-ศ. ที่ไม่ใช่วันหยุดราชการ · "
+                           "หรือมีคำว่า \"นอกเวลา\" ใน diagnosis / procedure / procedure note · "
+                           "เสาร์ อาทิตย์ วันหยุดราชการ นับเฉพาะเคสที่มีคำว่า \"นอกเวลา\" · "
                            "ปีงบแรกและปีงบล่าสุดอาจมีข้อมูลไม่เต็มปีตามช่วงวันที่ที่เลือก")
         except Exception as _e_dv:
             st.caption(f"สรุปเคสนอกเวลาแยกสาขาไม่สำเร็จ: {_e_dv}")

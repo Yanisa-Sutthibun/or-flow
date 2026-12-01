@@ -1353,18 +1353,20 @@ _NON_ELECTIVE = ('emergency', 'urgent', 'urgency')
 
 def is_after_hours_case(est_time='', text='', op_type=None, in_or_at=None, op_date=None) -> bool:
     """เคสนอกเวลาหรือไม่ (นิยามเดียวของทั้งระบบ ใช้ทั้งตอนนำเข้าและจัดประเภทใหม่)
-    0. 📅 24 พ.ย. 2026 (มุกกี้นิยาม): นอกเวลามีเฉพาะจันทร์-ศุกร์ · เสาร์ อาทิตย์ วันหยุดราชการ = เวร on call
-       → ส่ง op_date มาแล้วเป็นวัน on call = ไม่ใช่นอกเวลา แม้มีคำว่านอกเวลา (thai_holidays.is_on_call_day)
-    1. มีคำว่า "นอกเวลา" ใน text (procnote + หัตถการ + วินิจฉัย) → นอกเวลา
+    1. มีคำว่า "นอกเวลา" ใน text (procnote + หัตถการ + วินิจฉัย) → นอกเวลา ทุกวัน
+       🌙 1 ธ.ค. 2026 (มุกกี้สั่ง): มีคำว่านอกเวลา แม้เป็นเสาร์ อาทิตย์ (หรือวันหยุดราชการ) ก็นับเป็นนอกเวลา
+       (เดิม 24 พ.ย. 2026 : วัน on call ไม่มีนอกเวลาเลย แม้มีคำ)
+    0. 📅 24 พ.ย. 2026 (มุกกี้นิยาม): ไม่มีคำ + เป็นเสาร์ อาทิตย์ วันหยุดราชการ = เวร on call ไม่ใช่นอกเวลา
+       (thai_holidays.is_on_call_day)
     2. ไม่มีคำ : เวลานัดตั้งแต่ 15:30 (ไม่ใช่ TF) และไม่ใช่ emergency
        ถ้ารู้เวลาเข้าห้องแล้ว ต้องเข้าห้องตั้งแต่ 15:30 (เข้าก่อนนั้น = ผ่าในเวลา ถูกเลื่อนขึ้นมา)
        emergency / urgent ที่ทำตอนเย็น = เวร on call ไม่ใช่เคสนอกเวลา"""
+    if 'นอกเวลา' in str(text or ''):
+        return True
     if op_date:
         from thai_holidays import is_on_call_day
         if is_on_call_day(op_date):
             return False
-    if 'นอกเวลา' in str(text or ''):
-        return True
     if str(op_type or '').strip().lower() in _NON_ELECTIVE:   # 🚑 urgent ใช้กติกาเดียวกับ emergency
         return False
     sm = _hm_min(est_time)
