@@ -736,6 +736,14 @@ def parse_schedule_csv_to_cases(uploaded_file):
             str(_r[i]) for _r in rows[1:] for i in _dcols if i < len(_r))
     except Exception:
         _date_order = None
+    if _date_order is None:
+        # 📅 1 ธ.ค. 2026: ทุกคอลัมน์ดูไม่ออก (ไฟล์เล็ก วันที่ 1-12) → ใช้วันผ่าตัดที่ใกล้วันนี้ตัดสิน แทนการเดาวันก่อนเดือน
+        try:
+            _pd_ix = pos.get('date')
+            _date_order = _HCD.resolve_date_order(
+                str(_r[_pd_ix]) for _r in rows[1:] if _pd_ix is not None and _pd_ix < len(_r))
+        except Exception:
+            _date_order = None
 
     cases = []
     for r in rows[1:]:

@@ -1503,6 +1503,80 @@ def test_backfill_late_entry():
     assert not BA._late_entry(None, d)
 
 
+
+# ═══════ 18. ไฟล์ intraop รายวัน : วันที่กำกวม ป้ายเลื่อน/ยกเลิก (1 ธ.ค. 2026 ผู้ตรวจโค้ดทัก มุกกี้สั่งแก้) ═══════
+
+def test_resolve_date_order_single_day_file():
+    """ไฟล์วันเดียวที่เป็นวันที่ 1-12 : HIS สลับ วัน/เดือน กับ เดือน/วัน ไปมา ต้องอ่านเป็นวันใกล้วันนี้ ไม่ล้ม"""
+    import his_csv as HC
+    from datetime import date
+    ref = date(2026, 12, 5)
+    assert HC.resolve_date_order(['12/4/2026 00:00:00'] * 3, ref=ref) == 'MDY'     # 4 ธ.ค. ไม่ใช่ 12 เม.ย.
+    assert HC.resolve_date_order(['4/12/2026 00:00:00'] * 3, ref=ref) == 'DMY'
+    assert HC.resolve_date_order(['12/12/2026 00:00:00'], ref=ref) in ('DMY', 'MDY')
+    assert HC.resolve_date_order(['20/11/2026', '3/11/2026'], ref=ref) == 'DMY', "มีวันเกิน 12 = ใช้ท่าเดิม"
+    for bad in (['11/12/2026'], ['13/14/2026']):                 # ใกล้วันนี้ทั้งคู่ / ขัดกันเอง = หยุด ไม่เดา
+        try:
+            HC.resolve_date_order(bad, ref=date(2026, 11, 28))
+            assert False, f"ต้องล้ม : {bad}"
+        except ValueError:
+            pass
+
+
+def _intraop_file(rows):
+    """ไฟล์ intraop แบบ HIS (UTF-16) ชั่วคราว · rows = [(hn, ห้อง, เวลาเข้า, เวลาออก)] วันที่ 20/11/2026"""
+    import tempfile
+    head = 'roomdatein,roomtimein,roomdateout,roomtimeout,hn,an,opedate,orroom,icd9cmnm,arrivdate,arrivtime'
+    lines = [head] + [f'20/11/2026 00:00:00,{ti},20/11/2026 00:00:00,{to},{hn},1,20/11/2026 00:00:00,{rm},LC,,'
+                      for hn, rm, ti, to in rows]
+    p = os.path.join(tempfile.mkdtemp(prefix='orflow_test_'), 'intra.csv')
+    open(p, 'w', encoding='utf-16').write('\n'.join(lines) + '\n')
+    return p
+
+
+def test_mark_not_in_file_guards_and_outcome_cleared():
+    """ติดป้ายเลื่อน/ยกเลิกเฉพาะเคสที่ไม่อยู่ในไฟล์จริง : ไม่ติดเคสที่กดปุ่มแล้ว เคสที่ลงเวลาเพี้ยน
+    และห้องที่ไม่อยู่ในไฟล์ · จับคู่เวลาจริงได้ทีหลัง = ล้างป้าย · ใช้ฐานชั่วคราวเท่านั้น"""
+    import tempfile, sqlite3, io, contextlib
+    import research_log as RL
+    import backfill_actual as BA
+    tmp = os.path.join(tempfile.mkdtemp(prefix='orflow_test_'), 't.db')
+
+    def get_connection(*_a, **_k):
+        return sqlite3.connect(tmp, timeout=10)
+    _old_conn, _old_pg = D.get_conn, D.IS_POSTGRES
+    D.get_conn = get_connection
+    D.IS_POSTGRES = False
+    try:
+        conn = get_connection()
+        RL._ensure_table(conn)
+        conn.execute("ALTER TABLE research_case_log ADD COLUMN outcome TEXT")
+        conn.execute("ALTER TABLE research_case_log ADD COLUMN outcome_at TEXT")
+        d = '2026-11-20'
+        for ref, hn, room, ent, oc in (('A', '900000001', 93, None, 'cancel_postpone'),   # ผ่าจริง เคยติดป้ายผิด
+                                       ('B', '900000002', 93, None, None),                 # ลงเวลาเพี้ยน (3 นาที)
+                                       ('C', '900000003', 93, None, None),                 # ไม่อยู่ในไฟล์ → ติดป้าย
+                                       ('D', '900000004', 93, f'{d}T10:00:00+07:00', None),  # กดเข้าห้องแล้ว
+                                       ('E', '900000005', 95, None, None)):                # ห้อง 95 ไม่อยู่ในไฟล์
+            conn.execute("INSERT INTO research_case_log (log_date, case_ref, hn_hash, room_no, sched_time, "
+                         "entered_or_at, outcome) VALUES (?,?,?,?,?,?,?)",
+                         (d, ref, RL.hn_hash(hn), room, '09:00', ent, oc))
+        conn.commit(); conn.close()
+        f = _intraop_file([('900000001', 93, '91000', '101000'), ('900000002', 93, '130000', '130300'),
+                           ('900000009', 94, '90000', '100000')])
+        with contextlib.redirect_stdout(io.StringIO()):
+            res = BA.run(f, apply=True)
+            marked = BA.mark_not_in_file(f, apply=True)
+        assert res['matched'] == 1
+        conn = get_connection()
+        oc = dict(conn.execute("SELECT case_ref, outcome FROM research_case_log").fetchall())
+        conn.close()
+        assert oc == {'A': None, 'B': None, 'C': 'cancel_postpone', 'D': None, 'E': None}, oc
+        assert len(marked) == 1
+    finally:
+        D.get_conn, D.IS_POSTGRES = _old_conn, _old_pg
+
+
 # ═════════════════════════════ runner ═════════════════════════════
 
 def _run_all():

@@ -28,12 +28,14 @@ import sys
 from research_log import hn_hash
 
 
-def _read_his_intraop(path: str):
+def _read_his_intraop(path: str, present: list | None = None):
     """📄 22 พ.ย. 2026 (มุกกี้สั่ง: "แก้ไข script ให้ upload csv ได้ แล้วก็เขียน code แก้พวกเว้นบรรทัดผิดด้วย")
     ไฟล์ intraop ที่ export จาก HIS ตรง ๆ (.csv UTF-16 หรือ .xls/.xlsx) → [(hn_hash, วันที่ ISO, นาที)]
     อ่านผ่าน his_csv ตัวเดียวกับตัวนำเข้าสถิติ : ต่อแถวที่ขึ้นบรรทัดใหม่กลางช่องกลับเป็นแถวเดียว
     ตรวจลำดับวันที่ (วัน/เดือน หรือ เดือน/วัน) จากทั้งคอลัมน์ · แถวที่ต่อกลับไม่ลงจะถูกข้ามและรายงานจำนวน
     คืน None ถ้าไฟล์ไม่ใช่รูปแบบ intraop ของ HIS (ให้ตัวอ่านแบบทั่วไปลองต่อ)
+    present (list) : 🚫 1 ธ.ค. 2026 เติม (hn_hash, วันที่, ห้อง) ของทุกแถวที่มีเวลาเข้าหรือออกห้อง
+      แม้เวลารวมผิดปกติ (ผ่าจริงแต่ลงเวลาเพี้ยน) ให้ mark_not_in_file ไม่ติดป้ายเลื่อน/ยกเลิกผิด
     ⛔ ไม่พิมพ์เนื้อหาแถว (มี HN และชื่อผู้ป่วย)"""
     import his_csv as HC
     import update_stats_from_his as U
@@ -59,6 +61,8 @@ def _read_his_intraop(path: str):
             continue
         in_ts = U._ts(HC.to_iso(g(r, I['roomdatein']), order) or d, g(r, I['roomtimein']))
         out_ts = U._ts(HC.to_iso(g(r, I['roomdateout']), order) or d, g(r, I['roomtimeout']))
+        if present is not None and (in_ts or out_ts):
+            present.append((hn_hash(hn), d, g(r, I['orroom'])))
         if not in_ts or not out_ts:
             n_notime += 1                     # ไม่มีเวลาเข้าหรือออกห้อง = ไม่ได้ผ่าจริง (เลื่อน ยกเลิก)
             continue
@@ -78,9 +82,9 @@ def _read_his_intraop(path: str):
     return out
 
 
-def _read_rows(path: str):
+def _read_rows(path: str, present: list | None = None):
     import pandas as pd
-    his = _read_his_intraop(path)
+    his = _read_his_intraop(path, present)
     if his is not None:
         return his
     if path.lower().endswith(('.xlsx', '.xls')):
@@ -136,6 +140,8 @@ def _read_rows(path: str):
                 dur = None
         if hn and d and dur and dur > 0:
             rows.append((hn_hash(hn), d, dur, None, None, None, '', ''))   # ไฟล์ทั่วไป : ไม่มีเวลารายจุด
+    if present is not None:
+        present.extend((r[0], r[1], '') for r in rows)
     return rows
 
 
@@ -270,8 +276,10 @@ def run(path, apply=False):
         try:
             from main_or_db import _table_columns as _tc2
             _has_ovr = bool(_tc2(conn, 'override_log'))
+            _has_oc = 'outcome' in _tc2(conn, 'research_case_log')
         except Exception:
-            _has_ovr = False
+            _has_ovr = _has_oc = False
+        cleared = 0
         _pairs = []
         for (hh, d), grp in _groups.items():
             logs = [tuple(x) for x in conn.execute(
@@ -320,12 +328,19 @@ def run(path, apply=False):
                         (_bkk(arr_ts), _bkk(in_ts), _bkk(out_ts), wait, _id))
                     if _has_src:
                         conn.execute("UPDATE research_case_log SET time_source='his' WHERE id=?", (_id,))
+                # 🏷️ 1 ธ.ค. 2026 (ผู้ตรวจโค้ดทัก): จับคู่เวลาจริงได้ = ผ่าจริง → ล้างป้ายเลื่อน/ยกเลิกที่เคยติดไว้
+                if _has_oc:
+                    cleared += conn.execute(
+                        "UPDATE research_case_log SET outcome=NULL, outcome_at=NULL "
+                        "WHERE id=? AND outcome='cancel_postpone'", (_id,)).rowcount or 0
                 updated += 1
         if apply:
             conn.commit()
     finally:
         conn.close()
 
+    if apply and cleared:
+        print(f"\nล้างป้ายเลื่อน/ยกเลิกของเคสที่จับคู่เวลาจริงได้ : {cleared} เคส")
     if tf_cut:
         print(f"\nเคส TF ที่เข้าห้องหลัง 15:30 ตัดออกจากข้อมูลวิจัย : {tf_cut} เคส")
     print(f"\nเคสที่ไม่มีใครกดปุ่ม เติมเวลามาถึง เข้าห้อง ออกห้อง จาก HIS : {filled} เคส")
@@ -349,13 +364,21 @@ def mark_not_in_file(path, apply=False):
       1. เฉพาะวันที่ผ่านไปแล้ว (ก่อนวันนี้ เวลาไทย) : ไฟล์ของวันนี้ยังไม่ครบวัน
       2. วันนั้นต้องจับคู่ได้อย่างน้อย 1 เคส : จับคู่ไม่ได้เลย = ไฟล์ผิดวันหรือรหัสจับคู่ไม่ตรง ไม่แตะ
       3. ข้ามแถวที่มีเวลาจริงแล้ว มีป้ายผลอยู่แล้ว หรือไม่มีรหัสจับคู่ HN
+         + 1 ธ.ค. 2026 : ข้ามแถวที่มีคนกดปุ่มบนบอร์ดแล้ว (มีเวลามาถึง เข้าห้อง หรือออกห้อง)
       4. ผู้ป่วยที่อยู่ในไฟล์ (รวมคนที่ผ่ามากกว่า 1 ครั้ง) ไม่ถูกติดป้าย
+         + 1 ธ.ค. 2026 : นับทุกแถวที่มีเวลาเข้าหรือออกห้อง แม้เวลารวมผิดปกติ
+      5. 1 ธ.ค. 2026 : ติดป้ายเฉพาะห้องที่มีอยู่ในไฟล์ของวันนั้น (กันไฟล์ export มาไม่ครบทุกห้อง)
     คืน [(วันที่, ห้อง, เวลานัด, หัตถการ)] ของแถวที่ติดป้าย (apply=False = รายการที่จะติด ยังไม่เขียน)"""
     from datetime import datetime as _d, timezone as _tz, timedelta as _td
-    rows = _read_rows(path)
-    by_day = {}
-    for r in rows:
-        by_day.setdefault(r[1], set()).add(r[0])
+    pres = []
+    _read_rows(path, pres)
+    by_day, rooms_day = {}, {}
+    for hh, d, rm in pres:
+        by_day.setdefault(d, set()).add(hh)
+        try:
+            rooms_day.setdefault(d, set()).add(int(float(rm)))
+        except (TypeError, ValueError):
+            pass
     today = _d.now(_tz(_td(hours=7))).date().isoformat()
     from main_or_db import get_conn, _now, _table_columns
     conn = get_conn()
@@ -372,11 +395,17 @@ def mark_not_in_file(path, apply=False):
             if d >= today:
                 continue
             rws = [tuple(x) for x in conn.execute(
-                f"SELECT id, room_no, sched_time, procedure_name, hn_hash, actual_or_min, {_oc} "
+                f"SELECT id, room_no, sched_time, procedure_name, hn_hash, actual_or_min, {_oc}, "
+                f"arrived_holding_at, entered_or_at, exited_or_at "
                 f"FROM research_case_log WHERE log_date=?", (d,)).fetchall()]
             if not any(x[4] in hs for x in rws):
                 continue
+            _rooms = rooms_day.get(d)
             for x in rws:
+                if any(x[7:10]):                                  # มีคนกดปุ่มแล้ว = ไม่ใช่เลื่อน/ยกเลิก
+                    continue
+                if _rooms and x[1] is not None and int(x[1]) not in _rooms:
+                    continue                                      # ห้องนี้ไม่อยู่ในไฟล์ : ไม่รู้ ไม่ติดป้าย
                 if x[5] is None and x[4] and x[4] not in hs and not str(x[6] or '').strip():
                     out.append((d, x[1], x[2], x[3]))
                     if apply:

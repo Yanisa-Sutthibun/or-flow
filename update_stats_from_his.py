@@ -100,7 +100,7 @@ def _date_order(values):
     if not any(_re.match(r'^\s*\d{1,2}/\d{1,2}/\d{4}', v) for v in vals):
         if any(_re.match(r'^\d{4}-\d{2}-\d{2}', v.strip()) for v in vals):
             return 'ISO'
-    return HC.detect_date_order(vals)
+    return HC.resolve_date_order(vals)   # 📅 1 ธ.ค. 2026: ไฟล์วันเดียว วันที่ 1-12 ใช้วันใกล้วันนี้ตัดสิน ไม่ล้ม
 
 
 def load_files(sched_path, intra_path):

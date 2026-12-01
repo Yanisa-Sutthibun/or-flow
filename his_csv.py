@@ -117,6 +117,47 @@ def detect_date_order(values) -> str:
                      "(ไม่มีวันที่เกินวันที่ 12) : ไฟล์ต้องมีข้อมูลหลายวัน")
 
 
+def resolve_date_order(values, ref=None, back_days: int = 60, fwd_days: int = 14, margin_days: int = 14) -> str:
+    """📅 1 ธ.ค. 2026 (ผู้ตรวจโค้ดทัก มุกกี้สั่งแก้): เหมือน detect_date_order แต่ไฟล์วันเดียวที่เป็นวันที่ 1-12 ไม่ล้ม
+    เหตุผล : HIS export สลับ วัน/เดือน กับ เดือน/วัน ไปมา ไฟล์ intraop รายวันมีวันเดียว ดูจากตัวเลขเกิน 12 ไม่ได้
+    วิธี : ลองทั้ง 2 แบบ เลือกแบบที่วันที่ทุกแถวอยู่ในช่วง [วันนี้ - back_days, วันนี้ + fwd_days]
+      · ได้แบบเดียว = ใช้แบบนั้น · ได้วันเดียวกันทั้งสองแบบ (เช่น 12/12) = ใช้แบบไหนก็ได้
+      · ทั้งสองแบบอยู่ในช่วงแต่ต่างวัน = เลือกแบบที่ใกล้วันนี้กว่า เมื่อห่างกันอย่างน้อย margin_days ไม่งั้นหยุด ไม่เดา
+    ref = วันอ้างอิง (date) ไม่ส่ง = วันนี้เวลาไทย"""
+    vals = [str(v or '') for v in values]
+    try:
+        return detect_date_order(vals)
+    except ValueError as ex:
+        if 'ขัดกันเอง' in str(ex):
+            raise
+        first_err = ex
+    from datetime import date as _date, datetime as _dt, timedelta as _td, timezone as _tz
+    if ref is None:
+        ref = _dt.now(_tz(_td(hours=7))).date()
+    raw = [v for v in vals if _DATE_RE.match(v)]
+    if not raw:
+        raise first_err
+    cand = {}
+    for od in ('DMY', 'MDY'):
+        ds = [to_iso(v, od) for v in raw]
+        if any(d is None for d in ds):
+            continue
+        dd = [_date.fromisoformat(d) for d in ds]
+        if min(dd) < ref - _td(days=back_days) or max(dd) > ref + _td(days=fwd_days):
+            continue
+        cand[od] = dd
+    if len(cand) == 1:
+        return next(iter(cand))
+    if len(cand) == 2:
+        if cand['DMY'] == cand['MDY']:
+            return 'DMY'
+        dist = {od: max(abs((d - ref).days) for d in dd) for od, dd in cand.items()}
+        near, far = sorted(dist, key=dist.get)
+        if dist[far] - dist[near] >= margin_days:
+            return near
+    raise first_err
+
+
 def to_iso(v, order: str) -> Optional[str]:
     """'11/20/2026 00:00:00' + 'MDY' → '2026-11-20' · ปี พ.ศ. แปลงเป็น ค.ศ. · อ่านไม่ออกคืน None"""
     m = _DATE_RE.match(str(v or ''))
