@@ -48,8 +48,18 @@ def _th_date(d: _date) -> str:
 
 
 def _next_workday(d: _date) -> _date:
+    """วันทำการถัดไป : ข้ามเสาร์-อาทิตย์ และวันหยุดราชการ
+    📅 5 ธ.ค. 2026 (มุกกี้สั่ง): เดิมข้ามแค่เสาร์-อาทิตย์ → ตารางของอังคาร 8 ธ.ค. ถูกเสนอเป็นจันทร์ 7 ธ.ค.
+       (วันหยุดชดเชยวันพ่อ) · ใช้ thai_holidays.is_on_call_day ตัวเดียวกับสถิติ"""
+    try:
+        from thai_holidays import is_on_call_day as _off
+    except Exception as e:
+        print(f"[day_plan] โหลด thai_holidays ไม่ได้ ข้ามแค่เสาร์-อาทิตย์: {e}")
+        _off = lambda x: x.weekday() >= 5
     n = d + timedelta(days=1)
-    while n.weekday() >= 5:      # ข้ามเสาร์-อาทิตย์
+    for _ in range(14):          # กันวนไม่จบถ้าตารางวันหยุดผิด
+        if not _off(n):
+            break
         n += timedelta(days=1)
     return n
 
