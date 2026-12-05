@@ -115,8 +115,12 @@ def _greeting(now: datetime):
     return _MOON, 'สวัสดีเวร On Call', 'เวร On Call นี้ขอให้เรียบร้อยและปลอดภัย'
 
 
-_TRYOUT_TXT = 'เริ่มทดลองใช้ 4 ธ.ค. 69 - 4 ม.ค. 70'
-_TRYOUT_END = date(2027, 1, 4)
+# 📅 5 ธ.ค. 2026 (มุกกี้เคาะแบบ B จาก mock up): เปิดใช้งานอีกครั้ง อ. 8 ธ.ค. 69 · เก็บเคสเฉพาะวันราชการ
+#    ธ.ค. 69 มีวันหยุดเยอะ จึงบอกวันงดใช้ไว้ในกล่องใต้คำทักทาย (วันหยุดเช็กจากประกาศ ครม. แล้ว)
+_TRYOUT_TXT = 'เปิดใช้งานอีกครั้ง อังคาร 8 ธ.ค. 69'
+_REOPEN_DAY = date(2026, 12, 8)          # ป้ายบนสุดโชว์ถึงวันเปิดใช้ แล้วหายเอง
+_TRYOUT_END = date(2027, 1, 4)           # กล่องวันใช้งานหายเองหลังวันสุดท้าย
+_OFF_DAYS = ['พฤ. 10 ธ.ค.', 'พ. 16 ธ.ค.', 'พฤ. 31 ธ.ค.', 'ศ. 1 ม.ค.']
 
 
 def render_form_head() -> None:
@@ -126,13 +130,24 @@ def render_form_head() -> None:
     date_txt = date_txt.replace(' ที่ ', 'ที่ ')
     # 🧪 28 พ.ย. 2026 (มุกกี้สั่ง): ป้ายช่วงทดลองใช้เหนือวันที่ · หายเองหลังวันสุดท้าย (4 ม.ค. 2570)
     _tryout = ''
-    if now.date() <= _TRYOUT_END:
+    if now.date() <= _REOPEN_DAY:
         _tryout = ('<div style="display:inline-flex;align-items:center;gap:8px;background:#E3F2EE;color:#0B5E52;'
                    'border-radius:999px;padding:6px 14px;font-size:15px;font-weight:600;margin-bottom:12px">'
                    '<span style="width:8px;height:8px;border-radius:50%;background:#0B7A6C;display:inline-block"></span>'
                    + _TRYOUT_TXT + '</div>')
+    _days = ''
+    if now.date() <= _TRYOUT_END:
+        _chips = ''.join('<span style="font-size:14px;font-weight:600;color:#7A3D12;background:#FFFFFF;'
+                         'border-radius:999px;padding:3px 12px">' + d + '</span>' for d in _OFF_DAYS)
+        _days = ('<div style="background:#EAF4F1;border-radius:16px;padding:14px 18px;margin-top:14px;'
+                 'display:flex;flex-direction:column;gap:8px">'
+                 '<div style="font-weight:700;font-size:16px;color:#0F5148">'
+                 'วันใช้งาน OR Flow : เฉพาะวันราชการ 8 ธ.ค. 69 ถึง 4 ม.ค. 70</div>'
+                 '<div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px">'
+                 '<span style="font-size:14px;color:#46545E">งดใช้วันหยุดราชการ</span>' + _chips + '</div>'
+                 '<div style="font-size:14px;color:#46545E">และเสาร์ อาทิตย์ · รวมวันใช้งาน 16 วัน</div></div>')
     st.markdown(
         '<style>' + _FORM_CSS + '</style>'
         '<div class="orl-g">' + _tryout + '<div class="orl-gd"><div class="orl-gi">' + icon + '</div>' + date_txt + '</div>'
-        '<div class="orl-gt">' + title + '</div><div class="orl-gs">' + sub + '</div></div>',
+        '<div class="orl-gt">' + title + '</div><div class="orl-gs">' + sub + '</div>' + _days + '</div>',
         unsafe_allow_html=True)
