@@ -104,6 +104,32 @@ def _day_report(day):
     return buf.getvalue()
 
 
+_TH_MON = ('ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.')
+
+
+def _th_day(iso):
+    """'2026-12-05' → '5 ธ.ค. 2569' · อ่านไม่ได้คืนข้อความเดิม"""
+    try:
+        y, m, d = (int(x) for x in str(iso)[:10].split('-'))
+        return f"{d} {_TH_MON[m - 1]} {y + 543}"
+    except Exception:
+        return str(iso)
+
+
+def _coverage():
+    """📅 6 ธ.ค. 2026 (มุกกี้สั่ง : "จะได้รู้ว่าถึงไหน") วันล่าสุดที่มีในฐานสถิติ และวันล่าสุดที่ข้อมูลวิจัยจับคู่เวลาจริงจาก intraop แล้ว
+    คืน (stats_iso | None, research_iso | None) · ฐานข้อมูลล้ม = (None, None) ไม่ทำให้กล่องอัปโหลดพัง"""
+    try:
+        from main_or_db import db_session
+        with db_session() as c:
+            a = c.execute("SELECT MAX(op_date) FROM cases").fetchone()
+            b = c.execute("SELECT MAX(log_date) FROM research_case_log WHERE actual_source='csv'").fetchone()
+        return (a[0] if a else None), (b[0] if b else None)
+    except Exception as _ex:
+        print(f"[research_upload] อ่านวันล่าสุดไม่สำเร็จ: {_ex}")
+        return None, None
+
+
 def render_research_upload():
     import streamlit as st
     st.caption("ใช้ทุกเช้า : export ไฟล์ของวันก่อนหน้าแบบเต็มวันจาก HIS แล้วอัปโหลดที่นี่ที่เดียว "
@@ -111,6 +137,13 @@ def render_research_upload():
                "และเพิ่มเคสของวันนั้นเข้าฐานสถิติ")
     # ✅ 25 พ.ย. 2026 (มุกกี้แจ้ง): กดบันทึกแล้วไม่รู้ว่าบันทึกหรือยัง
     #    → ผลการบันทึกล่าสุดค้างเป็นแถบเขียวบนสุดของกล่อง (เดิมอยู่ใต้ปุ่ม เลื่อนจอไม่ถึงก็ไม่เห็น)
+    # 📅 6 ธ.ค. 2026 (มุกกี้สั่ง): บอกว่าข้อมูลถึงวันไหนแล้ว ก่อนเลือกไฟล์ (อ่านใหม่ทุกครั้งที่เปิดกล่อง จึงเห็นค่าหลังบันทึกทันที)
+    _cs, _cr = _coverage()
+    if _cs or _cr:
+        st.info(f"📅 ฐานสถิติมีข้อมูลถึง **{_th_day(_cs) if _cs else 'ยังไม่มี'}** · "
+                f"ข้อมูลวิจัยจับคู่เวลาจริงถึง **{_th_day(_cr) if _cr else 'ยังไม่มี'}**")
+    else:
+        st.caption("อ่านวันล่าสุดจากฐานข้อมูลไม่ได้ในตอนนี้ (อัปโหลดได้ตามปกติ)")
     _last = st.session_state.get('_rs_last')
     if _last:
         st.success(f"✅ {_last.get('msg', 'บันทึกแล้ว')}"
