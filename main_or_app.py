@@ -723,6 +723,7 @@ def parse_schedule_csv_to_cases(uploaded_file):
         'room': col('orroom', 'or_room', 'room'), 'procnote': col('procnote', 'note'),
         'optype': col('optype_var', 'optype'), 'optypenm': col('optypenm'),
         'ward': col('reqward'), 'ward2': col('rgtward'),
+        'estmdate': col('estmdate'),
     }
 
     # 📅 22 พ.ย. 2026: รูปแบบวันที่ของไฟล์ HIS ไม่คงที่ (ชุดเก่า วัน/เดือน/ปี · ชุดใหม่ เดือน/วัน/ปี)
@@ -745,6 +746,8 @@ def parse_schedule_csv_to_cases(uploaded_file):
         except Exception:
             _date_order = None
 
+    from datetime import timezone as _tzc, timedelta as _tdc
+    _tz_bkk = _tzc(_tdc(hours=7))
     cases = []
     for r in rows[1:]:
         def get(key):
@@ -763,15 +766,19 @@ def parse_schedule_csv_to_cases(uploaded_file):
         sched_h, sched_m = (23, 55) if is_tf else parse_opetime_full(raw_time)
 
         raw_note = get('procnote') or ''
-        _d = get('date')
+        # 📅 8 ธ.ค. 2026 (มุกกี้สั่ง): opedate ว่างในบางแถวของ HIS (เจอ 3 ธ.ค. 14/19 แถว · 8 ธ.ค. 3/11 แถว)
+        #    เดิมตกไปใช้วันที่อัปโหลด → ตารางที่อัปล่วงหน้าตอนเย็นลงข้อมูลวิจัยผิดวัน (ช้าไป 1 วันขึ้นไป)
+        #    ตอนนี้ใช้ estmdate (วันนัดผ่าตัด) แทน · ไม่มีทั้งคู่ค่อยใช้วันนี้ตามเวลาไทย (คลาวด์เป็น UTC)
+        _d = get('date') or get('estmdate')
+        _today_bkk = datetime.now(_tz_bkk).date()
         try:
             _iso = _HCD.to_iso(_d, _date_order) if (_d and _date_order) else None
             if _iso:
                 sched_date = datetime.strptime(_iso, '%Y-%m-%d').date()
             else:
-                sched_date = pd.to_datetime(_d, dayfirst=True).date() if _d else datetime.now().date()
+                sched_date = pd.to_datetime(_d, dayfirst=True).date() if _d else _today_bkk
         except Exception:
-            sched_date = datetime.now().date()
+            sched_date = _today_bkk
 
         raw_room = get('room')
         try:
