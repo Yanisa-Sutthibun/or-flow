@@ -46,6 +46,24 @@ def _jingle_button() -> None:
         pass   # เพลงเป็นของแถม ลำโพงไม่ขึ้นก็ไม่กระทบการเข้าสู่ระบบ
 
 
+# 🌙 22 ธ.ค. 2026 (มุกกี้สั่ง): ฉากหลังคริสต์มาสของหน้าเข้าสู่ระบบ กลางวัน 06:00 ถึง 17:59 / กลางคืน 18:00 ถึง 05:59
+#    ภาพอยู่ใน static/ (เปิด enableStaticServing ใน .streamlit/config.toml) เบราว์เซอร์เก็บแคชได้ ไม่ต้องส่งภาพซ้ำทุกรอบ
+#    ฟอร์มขวาวางบนการ์ดขาวโปร่งแสง อ่านง่ายทั้งฉากกลางวันและกลางคืน · แผงซ้ายมีหิมะเกาะขอบบน
+_SNOW_CAP = ("url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='16' "
+             "shape-rendering='crispEdges'%3E%3Cpath fill='%23F4F8FC' d='M0 8h4V6h6V4h8v2h4v2h6V6h4V4h8v2h4v2h4v8H0z'/%3E"
+             "%3Cpath fill='%23C9D8E8' d='M0 13h48v3H0zM10 6h2v2h-2zM34 6h2v2h-2z'/%3E%3C/svg%3E\")")
+
+
+def _xmas_bg_css() -> str:
+    h = datetime.now(_BKK).hour
+    img = 'xmas_bg_day.jpg' if 6 <= h < 18 else 'xmas_bg_night.jpg'
+    return ('[data-testid="stApp"]{background:#1b2638 url("app/static/' + img + '") center bottom/cover no-repeat fixed}'
+            '[data-testid="stHeader"]{background:transparent}'
+            '[data-testid="stColumn"]:has(.orl-g){background:rgba(255,255,255,.82);border-radius:24px;padding:22px 26px}'
+            '.orl-panel{position:relative}'
+            '.orl-panel::before{content:"";position:absolute;left:6px;right:6px;top:-9px;height:16px;'
+            'background:' + _SNOW_CAP + ' repeat-x;background-size:48px 16px;image-rendering:pixelated}')
+
 def is_xmas() -> bool:
     """🎄 อยู่ในช่วงคริสต์มาสของหน้าเข้าสู่ระบบไหม (21 ถึง 26 ธ.ค. 2569 เวลาไทย)"""
     return _XMAS_START <= datetime.now(_BKK).date() <= _XMAS_END
@@ -98,7 +116,7 @@ def render_left_panel() -> None:
         for i, t in enumerate(tip_list))
     upd_txt = ('อัปเดต %s : ทุก 5 นาที' % upd) if upd else 'ยังอ่านข้อมูลวันนี้ไม่ได้'
     html = (
-        '<style>' + _CSS + '</style>'
+        '<style>' + _CSS + (_xmas_bg_css() if scene else '') + '</style>'
         '<div class="orl-panel">'
         '<div class="orl-brand"><div class="orl-logo"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" '
         'stroke="#FFFFFF" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
