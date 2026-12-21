@@ -45,6 +45,11 @@ def _jingle_button() -> None:
     except Exception:
         pass   # เพลงเป็นของแถม ลำโพงไม่ขึ้นก็ไม่กระทบการเข้าสู่ระบบ
 
+
+def is_xmas() -> bool:
+    """🎄 อยู่ในช่วงคริสต์มาสของหน้าเข้าสู่ระบบไหม (21 ถึง 26 ธ.ค. 2569 เวลาไทย)"""
+    return _XMAS_START <= datetime.now(_BKK).date() <= _XMAS_END
+
 def _xmas_scene() -> str:
     try:
         from login_xmas import XMAS_GIF_B64, XMAS_W, XMAS_H

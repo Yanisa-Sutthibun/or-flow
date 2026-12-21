@@ -997,6 +997,17 @@ def _pwd_match(entered, expected) -> bool:
     return _hmac.compare_digest(str(entered or ''), str(expected))
 
 
+def _queue_xmas_snow():
+    """❄️ 21 ธ.ค. 2026 (มุกกี้สั่ง): กดเข้าสู่ระบบสำเร็จช่วงคริสต์มาส = หิมะตก (st.snow) ครั้งเดียว
+    ฝากธงไว้ก่อน st.rerun แล้วโชว์รอบถัดไปหลังผ่านด่านรหัส · บอร์ดรีเฟรชเองไม่เล่นซ้ำ · หายเองหลัง 26 ธ.ค."""
+    try:
+        from login_page import is_xmas
+        if is_xmas():
+            st.session_state['_xmas_snow'] = True
+    except Exception:
+        pass
+
+
 def _check_password():
     """🔒 Password gate — แสดง login form ถ้ายังไม่ได้ authenticate.
     Return True ถ้าผ่านแล้ว / False ถ้ายังไม่ผ่าน (และจะแสดง login form)
@@ -1082,6 +1093,7 @@ def _check_password():
                     st.session_state['_clear_unlocked'] = True
                     st.session_state['_login_fail_n'] = 0
                     _touch_activity()
+                    _queue_xmas_snow()
                     st.rerun()
                 elif _exec_code and _exec_code != str(_pwd_set or '') and _pwd_match(pwd, _exec_code):
                     # 👔 26 พ.ย. 2026 (มุกกี้สั่ง): รหัสระดับผู้บริหาร (secret analysis_code)
@@ -1090,12 +1102,14 @@ def _check_password():
                     st.session_state['role'] = 'exec'
                     st.session_state['_login_fail_n'] = 0
                     _touch_activity()
+                    _queue_xmas_snow()
                     st.rerun()
                 elif _pwd_match(pwd, _pwd_set):
                     st.session_state['authenticated'] = True
                     st.session_state['role'] = 'user'
                     st.session_state['_login_fail_n'] = 0
                     _touch_activity()
+                    _queue_xmas_snow()
                     st.rerun()
                 else:
                     _login_note_fail()
@@ -1252,6 +1266,8 @@ def main():
     # 🔒 Password gate ก่อนทุก action
     if not _check_password():
         st.stop()
+    if st.session_state.pop('_xmas_snow', False):
+        st.snow()   # ❄️ เล่นครั้งเดียวหลังกดเข้าสู่ระบบ (ดู _queue_xmas_snow)
 
     # Initialize DB on startup — ต่อไม่ได้ให้ขึ้นข้อความอ่านรู้เรื่อง ไม่ใช่ traceback แดงใส่พยาบาล
     # 🔌 10+ users: รันครั้งเดียวต่อ session พอ (เดิมรันทุก rerun = ยืม connection ฟรีทุก 30 วิ)
