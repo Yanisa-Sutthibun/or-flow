@@ -4132,7 +4132,8 @@ def _render_daily_summary():
         for c in _after:
             st.markdown(
                 f"- **{c.get('procedure','-')}** · {_mpn_ds(c.get('name') or '-')} · "
-                f"นัด {c.get('sched_hour',0):02d}:{c.get('sched_min',0):02d}")
+                + ("TF" if c.get('is_tf') else    # 🕒 22 ธ.ค. 2026 (มุกกี้สั่ง): TF ไม่มีเวลานัด 23:55 เป็นแค่ placeholder
+                   f"นัด {c.get('sched_hour',0):02d}:{c.get('sched_min',0):02d}"))
 
 
 def _render_today_lean(rooms, kpi, live_cases, op_date):
@@ -4839,8 +4840,9 @@ def page_admin(section='today'):
                     st.markdown(
                         f"- **{_esc(c.get('procedure', '-'))}** · "
                         f"{_esc(_mpn_ah(c.get('name') or '-'))} · "
-                        f"นัด {int(c.get('sched_hour') or 0):02d}:"
-                        f"{int(c.get('sched_min') or 0):02d}")
+                        + ("TF" if c.get('is_tf') else    # 🕒 22 ธ.ค. 2026 (มุกกี้สั่ง): TF ไม่โชว์ 23:55
+                           f"นัด {int(c.get('sched_hour') or 0):02d}:"
+                           f"{int(c.get('sched_min') or 0):02d}"))
         else:
             _render_after_hours_admin(op_date)
 
