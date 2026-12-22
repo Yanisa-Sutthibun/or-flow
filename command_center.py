@@ -380,7 +380,7 @@ def render_room_timeline_v2(rooms, now=None, show_alerts=True, room_staff=None):
                 if stt in ('post_op', 'discharged') and edt is not None:
                     e = _mins(edt)
                     bar += _blk(s, e, 'background:#E9EDF2;border:1px solid #CBD5E1;color:#475569;',
-                                proc, f'จริง {e - s} น.', f'{proc} : เสร็จแล้ว ใช้เวลา {e - s} นาที')
+                                proc, f'ใช้ {e - s} น.', f'{proc} : เสร็จแล้ว ใช้เวลา {e - s} นาที')
                 elif stt == 'in_or':
                     try:
                         ai = int(c.get('ai_predicted_min') or 0)
@@ -490,7 +490,7 @@ def render_room_timeline_v2(rooms, now=None, show_alerts=True, room_staff=None):
     legend = (
         '<div style="display:flex;flex-wrap:wrap;gap:16px;padding:10px 14px;font-size:13px;'
         'color:#475569;border-top:1px solid #E2E8F0;">'
-        f'<span>{_sw("background:#E9EDF2;border:1px solid #CBD5E1;")}เสร็จแล้ว (ยาวตามเวลาจริง)</span>'
+        f'<span>{_sw("background:#E9EDF2;border:1px solid #CBD5E1;")}เสร็จแล้ว (ยาวตามเวลาที่กดปุ่ม)</span>'
         f'<span>{_sw("background:linear-gradient(90deg,#BFE6D6 0 50%,#E1F5EE 50% 100%);border:2px solid #1D9E75;")}'
         'กำลังผ่า (สีเข้ม = เวลาที่ผ่านไป)</span>'
         f'<span>{_sw("background:#F2D4D4;border:2px solid #A32D2D;")}เกินเวลาที่ทำนาย</span>'

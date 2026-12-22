@@ -4242,6 +4242,10 @@ def _render_today_lean(rooms, kpi, live_cases, op_date):
     # ── ชั้น 2 : สถานการณ์ห้อง ──
     st.markdown('<div class="section-title">🛏️ สถานการณ์ห้องผ่าตัด</div>',
                 unsafe_allow_html=True)
+    # 🕒 22 ธ.ค. 2026 (มุกกี้สั่ง): เวลาในผังมาจากปุ่มบนบอร์ด ไม่ใช่ intraop บอกไว้กันคนดูเข้าใจผิด
+    st.markdown('<div style="font-size:14px;color:#64748B;margin:0 0 8px;">'
+                'เวลาอ้างอิงจากการกดปุ่มในหน้าตารางผ่าตัด อาจต่างจากเวลาที่บันทึกใน intraop</div>',
+                unsafe_allow_html=True)
     try:
         from main_or_db import load_room_settings as _lrs
         _rs_closed = _lrs()
