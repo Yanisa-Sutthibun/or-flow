@@ -64,6 +64,29 @@ def _xmas_bg_css() -> str:
             '.orl-panel::before{content:"";position:absolute;left:6px;right:6px;top:-9px;height:16px;'
             'background:' + _SNOW_CAP + ' repeat-x;background-size:48px 16px;image-rendering:pixelated}')
 
+
+# 🎅 24 ธ.ค. 2026 (มุกกี้สั่ง): ซานตาขี่เลื่อนมีเรนเดียร์ลาก วิ่งซ้ายไปขวาบนขอบหิมะของแผงซ้าย · CSS ล้วน ไม่มี JS
+#    กดไม่โดน (pointer-events:none) · เครื่องที่ตั้งลดการเคลื่อนไหวไว้ = จอดนิ่งกลางขอบ · หายพร้อมชุดคริสต์มาส
+def _santa_html() -> str:
+    try:
+        from login_xmas import SANTA_PNG_B64, SANTA_W, SANTA_H, SANTA_N
+    except Exception:
+        return ''
+    w, h, full = SANTA_W * 2, SANTA_H * 2, SANTA_W * 2 * SANTA_N
+    return ('<style>.orl-panel{margin-top:%dpx}.orl-panel::before{z-index:2}'
+            '.orl-santa{position:absolute;left:6px;right:6px;top:-%dpx;height:%dpx;overflow:hidden;pointer-events:none;z-index:1;'
+            '-webkit-mask-image:linear-gradient(90deg,transparent,#000 28px,#000 calc(100%% - 28px),transparent);'
+            'mask-image:linear-gradient(90deg,transparent,#000 28px,#000 calc(100%% - 28px),transparent)}'
+            '.orl-santa i{position:absolute;top:0;left:-%dpx;width:%dpx;height:%dpx;image-rendering:pixelated;'
+            'background:url(data:image/png;base64,%s) 0 0/%dpx %dpx no-repeat;'
+            'animation:orlSantaGo 15s linear infinite,orlSantaRun .48s steps(%d) infinite}'
+            '@keyframes orlSantaGo{0%%{left:-%dpx}88%%,100%%{left:100%%}}'
+            '@keyframes orlSantaRun{to{background-position:-%dpx 0}}'
+            '@media (prefers-reduced-motion:reduce){.orl-santa i{animation:none;left:calc(50%% - %dpx)}}</style>'
+            '<div class="orl-santa" aria-hidden="true"><i></i></div>'
+            % (h + 14, h + 3, h, w, w, h, SANTA_PNG_B64, full, h, SANTA_N, w, full, w // 2))
+
+
 def is_xmas() -> bool:
     """🎄 อยู่ในช่วงคริสต์มาสของหน้าเข้าสู่ระบบไหม (21 ถึง 26 ธ.ค. 2569 เวลาไทย)"""
     return _XMAS_START <= datetime.now(_BKK).date() <= _XMAS_END
@@ -117,7 +140,7 @@ def render_left_panel() -> None:
     upd_txt = ('อัปเดต %s : ทุก 5 นาที' % upd) if upd else 'ยังอ่านข้อมูลวันนี้ไม่ได้'
     html = (
         '<style>' + _CSS + (_xmas_bg_css() if scene else '') + '</style>'
-        '<div class="orl-panel">'
+        '<div class="orl-panel">' + (_santa_html() if scene else '') +
         '<div class="orl-brand"><div class="orl-logo"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" '
         'stroke="#FFFFFF" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
         '<circle cx="12" cy="12" r="8.5"></circle><path d="M12 7.5V12l3 2"></path></svg></div>OR Flow</div>'
