@@ -1008,6 +1008,15 @@ def _queue_xmas_snow():
         pass
 
 
+def _queue_interview_popup():
+    """📋 24 ธ.ค. 2026 (มุกกี้สั่ง): ป๊อปอัปเชิญสัมภาษณ์หลังเข้าสู่ระบบ (ดู interview_popup.py) หายเองหลัง 30 ธ.ค."""
+    try:
+        from interview_popup import queue
+        queue()
+    except Exception:
+        pass
+
+
 def _check_password():
     """🔒 Password gate — แสดง login form ถ้ายังไม่ได้ authenticate.
     Return True ถ้าผ่านแล้ว / False ถ้ายังไม่ผ่าน (และจะแสดง login form)
@@ -1094,6 +1103,7 @@ def _check_password():
                     st.session_state['_login_fail_n'] = 0
                     _touch_activity()
                     _queue_xmas_snow()
+                    _queue_interview_popup()
                     st.rerun()
                 elif _exec_code and _exec_code != str(_pwd_set or '') and _pwd_match(pwd, _exec_code):
                     # 👔 26 พ.ย. 2026 (มุกกี้สั่ง): รหัสระดับผู้บริหาร (secret analysis_code)
@@ -1103,6 +1113,7 @@ def _check_password():
                     st.session_state['_login_fail_n'] = 0
                     _touch_activity()
                     _queue_xmas_snow()
+                    _queue_interview_popup()
                     st.rerun()
                 elif _pwd_match(pwd, _pwd_set):
                     st.session_state['authenticated'] = True
@@ -1110,6 +1121,7 @@ def _check_password():
                     st.session_state['_login_fail_n'] = 0
                     _touch_activity()
                     _queue_xmas_snow()
+                    _queue_interview_popup()
                     st.rerun()
                 else:
                     _login_note_fail()
@@ -1268,6 +1280,9 @@ def main():
         st.stop()
     if st.session_state.pop('_xmas_snow', False):
         st.snow()   # ❄️ เล่นครั้งเดียวหลังกดเข้าสู่ระบบ (ดู _queue_xmas_snow)
+    if st.session_state.get('_interview_popup'):
+        from interview_popup import show_once as _show_interview_popup
+        _show_interview_popup()   # 📋 เชิญสัมภาษณ์ 28 ถึง 30 ธ.ค. ครั้งเดียวต่อการเข้าสู่ระบบ
 
     # Initialize DB on startup — ต่อไม่ได้ให้ขึ้นข้อความอ่านรู้เรื่อง ไม่ใช่ traceback แดงใส่พยาบาล
     # 🔌 10+ users: รันครั้งเดียวต่อ session พอ (เดิมรันทุก rerun = ยืม connection ฟรีทุก 30 วิ)
