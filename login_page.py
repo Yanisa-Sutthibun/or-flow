@@ -87,6 +87,23 @@ def _santa_html() -> str:
             % (h + 14, h + 3, h, w, w, h, SANTA_PNG_B64, full, h, SANTA_N, w, full, w // 2))
 
 
+# 🎆 27 ธ.ค. 2026 (มุกกี้สั่ง ส่งภาพมาเอง): ฉากหลังปีใหม่ต่อจากชุดคริสต์มาส · ใช้ภาพเดียวทั้งวัน · หายเองหลัง 4 ม.ค. 2570
+#    ป้าย HAPPY NEW YEAR ในภาพโดนแผงบัง จึงตัดออกมาวางมุมขวาบนของแผงซ้าย (newyear_banner.jpg) · จอแคบวางเหนือชื่อ OR Flow
+_NY_START = date(2026, 12, 27)
+_NY_END = date(2027, 1, 4)
+
+
+def _newyear_bg_css() -> str:
+    return ('[data-testid="stApp"]{background:#141433 url("app/static/newyear_bg.jpg") center top/cover no-repeat fixed}'
+            '[data-testid="stHeader"]{background:transparent}'
+            '[data-testid="stColumn"]:has(.orl-g){background:rgba(255,255,255,.88);border-radius:24px;padding:22px 26px}'
+            '.orl-panel{position:relative}'
+            '.orl-ny{position:absolute;right:22px;top:16px;width:min(44%,400px);aspect-ratio:774/240;mix-blend-mode:lighten;'
+            'background:url("app/static/newyear_banner.jpg") center/100% 100% no-repeat;pointer-events:none;'
+            '-webkit-mask-image:linear-gradient(90deg,transparent,#000 10%,#000 90%,transparent);mask-image:linear-gradient(90deg,transparent,#000 10%,#000 90%,transparent)}'
+            '@media (max-width:1150px){.orl-ny{position:static;width:100%;max-width:340px;margin:-16px auto -6px}}')
+
+
 def is_xmas() -> bool:
     """🎄 อยู่ในช่วงคริสต์มาสของหน้าเข้าสู่ระบบไหม (21 ถึง 26 ธ.ค. 2569 เวลาไทย)"""
     return _XMAS_START <= datetime.now(_BKK).date() <= _XMAS_END
@@ -132,6 +149,7 @@ def render_left_panel() -> None:
         '<div class="orl-num">%s</div></div>' % (col, lab, '-' if v is None else v)
         for (lab, col, _), v in zip(_GROUPS, n))
     scene = _xmas_scene() if _XMAS_START <= datetime.now(_BKK).date() <= _XMAS_END else ''
+    newyear = _NY_START <= datetime.now(_BKK).date() <= _NY_END
     # 🎄 ช่วงคริสต์มาส : Merry Christmas ขึ้นข้อแรก แทนทิปกระดิ่ง (คง 18 ข้อ จังหวะวน 144 วิ ไม่เพี้ยน)
     tip_list = ([_XMAS_TIP] + [t for t in _TIPS if 'กระดิ่ง' not in t]) if scene else _TIPS
     tips = ''.join(
@@ -139,8 +157,9 @@ def render_left_panel() -> None:
         for i, t in enumerate(tip_list))
     upd_txt = ('อัปเดต %s : ทุก 5 นาที' % upd) if upd else 'ยังอ่านข้อมูลวันนี้ไม่ได้'
     html = (
-        '<style>' + _CSS + (_xmas_bg_css() if scene else '') + '</style>'
-        '<div class="orl-panel">' + (_santa_html() if scene else '') +
+        '<style>' + _CSS + (_xmas_bg_css() if scene else _newyear_bg_css() if newyear else '') + '</style>'
+        '<div class="orl-panel">' + (_santa_html() if scene else '')
+        + ('<div class="orl-ny" role="img" aria-label="Happy New Year 2027 สวัสดีปีใหม่ 2570"></div>' if newyear and not scene else '') +
         '<div class="orl-brand"><div class="orl-logo"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" '
         'stroke="#FFFFFF" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
         '<circle cx="12" cy="12" r="8.5"></circle><path d="M12 7.5V12l3 2"></path></svg></div>OR Flow</div>'
