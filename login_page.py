@@ -247,7 +247,7 @@ def render_form_head() -> None:
                  '<div style="font-weight:700;font-size:18px;color:#0F5148">'
                  + _when + ' 30 ธ.ค. ใช้งาน OR Flow วันสุดท้าย</div>'
                  '<div style="font-size:16px;color:#2F4A44">'
-                 'ขอบคุณทุกคนที่ช่วยกดปุ่มและให้ความเห็นมาตลอดนะคะ ❤️</div></div>')
+                 'ขอบคุณทุกคนที่ช่วยกดปุ่มมาตลอดนะคะ ❤️</div></div>')
     st.markdown(
         '<style>' + _FORM_CSS + '</style>'
         '<div class="orl-g">' + _tryout + '<div class="orl-gd"><div class="orl-gi">' + icon + '</div>' + date_txt + '</div>'
